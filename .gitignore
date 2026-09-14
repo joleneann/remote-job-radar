@@ -1,0 +1,10 @@
+# secrets
+.env
+
+# job data and run state stay local (board terms: link back, don't republish listings)
+raw/
+*.csv
+*.txt
+found-dates.json
+
+__pycache__/
