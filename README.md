@@ -93,7 +93,7 @@ python scripts/funnel_stats.py
 | `scripts/config.py` | Your titles, location and job site sections. |
 | `scripts/pull_himalayas.py` | Searches the Himalayas public API for each title, limited to your country and seniority. |
 | `scripts/pull_boards.py` | Pulls your sections of We Work Remotely, Real Work From Anywhere, Jobicy, Remote OK and 4dayweek.io, plus Working Nomads and Remotive (no filter available). Keeps jobs open worldwide or to a place that includes you. |
-| `scripts/search_ats.py` | Google search (via Serper) for past-week jobs on company careers pages: Greenhouse, Lever, Ashby, Workable, Rippling, Breezy, Recruitee, SmartRecruiters, Teamtailor, Personio and Dover. Each result is then checked against the careers system's own data. |
+| `scripts/search_ats.py` | Google search (via Serper) for past-week jobs on company careers pages: Greenhouse, Lever, Ashby, Workable, Workday, Rippling, Breezy, Recruitee, SmartRecruiters, Teamtailor, Personio and Dover. Each result is then checked against the careers system's own data. |
 | `scripts/companies_from_jobs.py` | Merges every source, removes duplicates and titles outside your roles, and writes the apply queue ordered by date found. |
 | `scripts/weekly_refresh.py` | Runs everything and writes `new-jobs-<date>.csv` with only the jobs not seen in earlier runs. |
 | `scripts/funnel_stats.py` | Prints stage-by-stage counts for a run: jobs in, drops by reason, jobs left. |
@@ -102,7 +102,7 @@ python scripts/funnel_stats.py
 
 Each careers-page job is checked in four steps, and every kept job records why it passed:
 
-1. **Structured remote field.** Greenhouse, Lever and Ashby expose a per-job API; other boards carry schema.org `JobPosting` data. A job marked hybrid or on-site is dropped.
+1. **Structured remote field.** Greenhouse, Lever, Ashby and Workday expose a per-job API; other boards carry schema.org `JobPosting` data. A job marked hybrid or on-site is dropped.
 2. **Location.** Kept if worldwide, open to a place in `OPEN_TO`, or no country is required. Dropped if limited to anywhere else.
 3. **Job text.** Dropped on phrases like "hybrid", "in-office" or "commuting distance", or "must be based in" / "authorized to work in" followed by a place that isn't yours. Time-zone requirements are flagged, not dropped.
 4. **Title.** Anything matching `TITLE_DROP` is dropped.

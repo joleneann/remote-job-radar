@@ -27,7 +27,7 @@ UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) remote-job-radar"
 
 # boards bundled into one search each to save credits; the small ones share a single search
 SITE_BUNDLES = [["boards.greenhouse.io", "job-boards.greenhouse.io"], ["jobs.lever.co"], ["jobs.ashbyhq.com"],
-                ["apply.workable.com"],
+                ["apply.workable.com", "myworkdayjobs.com"],
                 ["ats.rippling.com", "breezy.hr", "recruitee.com", "careers.smartrecruiters.com", "teamtailor.com",
                  "jobs.personio.com", "app.dover.com"]]
 
@@ -152,6 +152,21 @@ def job_details(url):
                 comp = str(j.get("compensation") or "")
                 d["salary_max"] = max([int(n.replace(",", "")) for n in re.findall(r"\$\s?(\d{2,3},\d{3})", comp)] or [0])
                 return d
+        if "myworkdayjobs.com" in u.netloc and "job" in parts:
+            # public URL: <tenant>.wdN.myworkdayjobs.com/[en-US/]<site>/job/<location>/<title_id>
+            tenant = u.netloc.split(".")[0]
+            rest = parts[1:] if re.fullmatch(r"[a-z]{2}-[A-Z]{2}", parts[0]) else parts
+            site, job_path = rest[0], "/".join(rest[rest.index("job"):])
+            j = json.loads(http(f"https://{u.netloc}/wday/cxs/{tenant}/{site}/{job_path}")).get("jobPostingInfo", {})
+            locs = [j.get("location", "")] + list(j.get("additionalLocations") or []) + \
+                   [(j.get("country") or {}).get("descriptor", "")]
+            d.update(title=j.get("title", ""), company=tenant, location=" ".join(l for l in locs if l),
+                     text=strip_html(j.get("jobDescription", "")))
+            rt = (j.get("remoteType") or "").lower()
+            d["remote"] = True if rt == "remote" else (False if rt in ("onsite", "hybrid", "flex") else None)
+            if j.get("startDate"):
+                d["posted"] = datetime.fromisoformat(j["startDate"]).replace(tzinfo=timezone.utc).timestamp()
+            return d
     except (urllib.error.URLError, ValueError, KeyError, IndexError, TimeoutError):
         pass  # fall back to the page itself
 
