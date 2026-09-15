@@ -15,9 +15,8 @@ import urllib.request
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(BASE, "raw", "himalayas-jobs.csv")
 
-QUERIES = ["growth", "marketing", "go-to-market", "gtm", "revops", "revenue operations",
-           "lifecycle", "demand generation", "product marketing", "product manager",
-           "user research", "consumer insights", "partnerships"]
+from titles import TITLES as QUERIES  # shared title list, see scripts/titles.py
+MAX_PAGES = 5  # search is fuzzy: later pages drift away from the title
 SENIORITY = "Senior,Manager,Director,Executive"
 FIELDS = ["query", "title", "companyName", "companySlug", "employmentType", "seniority",
           "minSalary", "maxSalary", "currency", "salaryPeriod", "locationRestrictions",
@@ -57,7 +56,7 @@ for q in QUERIES:
             rows.append(row)
         total = data.get("totalCount", 0)
         print(f"{q!r} page {page}: {len(jobs)} jobs (total {total})", flush=True)
-        if not jobs or page * data.get("limit", 20) >= total:
+        if not jobs or page * data.get("limit", 20) >= total or page >= MAX_PAGES:
             break
         page += 1
         time.sleep(1)

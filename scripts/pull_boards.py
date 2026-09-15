@@ -3,8 +3,12 @@ at any age. Writes raw/boards-jobs.csv in the same columns as
 raw/himalayas-jobs.csv so companies_from_jobs.py can read both.
 
 Sources (credit each board and link to its job page):
-  Real Work From Anywhere RSS, We Work Remotely RSS, Jobicy API, Remote OK API,
-  Working Nomads API, Remotive API (public feed is only ~16 jobs, delayed 24h).
+  Narrowed at source to marketing, growth and GTM categories:
+    Real Work From Anywhere (sales and marketing RSS), We Work Remotely (sales and marketing RSS),
+    Jobicy (Marketing & Sales, Product & Operations; Anywhere and APAC), Remote OK (tags: see titles.py),
+    4dayweek.io (marketing and operations, remote, India).
+  No filter on the free feed: Working Nomads (~45 jobs), Remotive (~16 jobs, delayed 24h).
+  Titles are matched afterwards in companies_from_jobs.py.
 """
 import csv
 import email.utils
@@ -13,7 +17,10 @@ import json
 import os
 import re
 import time
+import urllib.parse
 import urllib.request
+
+from titles import REMOTEOK_TAGS
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW = os.path.join(BASE, "raw")
@@ -83,21 +90,21 @@ def rss_ts(s):
 
 
 # Real Work From Anywhere: every listing is location-independent by the board's rule
-for get in rss_items(fetch("https://www.realworkfromanywhere.com/rss.xml", "rwfa.xml")):
+for get in rss_items(fetch("https://www.realworkfromanywhere.com/remote-sales-and-marketing-jobs/rss.xml",
+                          "rwfa-sales-and-marketing.xml")):
     title = re.sub(r"\s+at\s+[^@]+$", "", get("title"))
     add("realworkfromanywhere", title, get("author"), "worldwide", rss_ts(get("pubDate")), get("link"))
 
 # We Work Remotely: region field, title is "Company: Role"
-for cat in ["remote-sales-and-marketing-jobs", "remote-product-jobs", "remote-management-and-finance-jobs",
-            "remote-customer-support-jobs"]:
+for cat in ["remote-sales-and-marketing-jobs"]:
     for get in rss_items(fetch(f"https://weworkremotely.com/categories/{cat}.rss", f"wwr-{cat}.xml")):
         company, _, title = get("title").partition(":")
         add("weworkremotely", title, company, get("region"), rss_ts(get("pubDate")), get("link"), get("type"))
 
-# Jobicy: geo and industry filters
+# Jobicy: category and region filters (its tag search matches job text and returns thousands)
 for geo in ["anywhere", "apac"]:
-    for ind in ["marketing", "management", "business", "seller"]:
-        d = json.loads(fetch(f"https://jobicy.com/api/v2/remote-jobs?count=100&geo={geo}&industry={ind}",
+    for ind in ["marketing", "management"]:
+        d = json.loads(fetch(f"https://jobicy.com/api/v2/remote-jobs?count=200&geo={geo}&industry={ind}",
                              f"jobicy-{geo}-{ind}.json"))
         for j in d.get("jobs", []):
             ts = time.mktime(time.strptime(j["pubDate"][:19].replace("T", " "), "%Y-%m-%d %H:%M:%S")) if j.get("pubDate") else 0
@@ -105,18 +112,19 @@ for geo in ["anywhere", "apac"]:
                 ", ".join(j.get("jobType") or []), j.get("annualSalaryMin"), j.get("annualSalaryMax"),
                 j.get("salaryCurrency") or "USD")
 
-# Remote OK
-for j in json.loads(fetch("https://remoteok.com/api", "remoteok.json"))[1:]:
-    add("remoteok", j.get("position"), j.get("company"), j.get("location", ""), j.get("epoch"), j.get("url"),
-        "", j.get("salary_min") or "", j.get("salary_max") or "")
+# Remote OK: tag searches (only "marketing" and "growth" exist among target tags)
+for tag in REMOTEOK_TAGS:
+    for j in json.loads(fetch(f"https://remoteok.com/api?tag={tag}", f"remoteok-{tag}.json"))[1:]:
+        add("remoteok", j.get("position"), j.get("company"), j.get("location", ""), j.get("epoch"), j.get("url"),
+            "", j.get("salary_min") or "", j.get("salary_max") or "")
 
 # Working Nomads
 for j in json.loads(fetch("https://www.workingnomads.com/api/exposed_jobs/", "workingnomads.json")):
     ts = time.mktime(time.strptime(j["pub_date"][:19], "%Y-%m-%dT%H:%M:%S")) if j.get("pub_date") else 0
     add("workingnomads", j["title"], j["company_name"], j.get("location", ""), ts, j["url"])
 
-# 4dayweek.io v2: remote roles that allow India, last 30 days (one request, 60/min limit)
-d = json.loads(fetch("https://4dayweek.io/api/v2/jobs?work_arrangement=remote&country=India&posted_after=30&limit=100",
+# 4dayweek.io v2: remote marketing and operations roles that allow India
+d = json.loads(fetch("https://4dayweek.io/api/v2/jobs?work_arrangement=remote&country=India&category=marketing,operations&limit=100",
                      "4dayweek-india.json"))
 for j in d.get("data", d.get("jobs", [])):
     ts = j.get("posted_at")
@@ -144,5 +152,5 @@ with open(OUT, "w", newline="", encoding="utf-8") as f:
     w.writeheader()
     w.writerows(unique)
 from collections import Counter
-print(f"{len(unique)} jobs open to India, last 30 days -> {OUT}")
+print(f"{len(unique)} jobs open to India -> {OUT}")
 print(Counter(r["query"] for r in unique))

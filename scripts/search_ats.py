@@ -30,14 +30,7 @@ SITE_BUNDLES = [["boards.greenhouse.io", "job-boards.greenhouse.io"], ["jobs.lev
                 ["ats.rippling.com", "breezy.hr", "recruitee.com", "careers.smartrecruiters.com", "teamtailor.com",
                  "jobs.personio.com", "app.dover.com"]]
 
-GROUPS = {
-    "gtm": ["GTM engineer", "go-to-market engineer", "growth engineer", "revops", "revenue operations",
-            "GTM operations", "marketing operations"],
-    "growth": ["head of growth", "growth lead", "growth manager", "growth marketing", "growth product",
-               "lifecycle", "retention", "demand generation", "performance marketing"],
-    "marketing": ["head of marketing", "VP marketing", "director of marketing", "product marketing",
-                  "marketing lead"],
-}
+from titles import TITLE_GROUPS as GROUPS  # shared title list, see scripts/titles.py
 MAX_PAGES = 3  # 5 bundles x 3 groups = 15 searches; extra pages only while results are new
 # junior and hybrid titles are removed in Python, not in the query: Google reads only 32 words
 
