@@ -40,14 +40,14 @@ print(f"FUNNEL, run of {run_date}\n")
 # ------------------------------------------------------------------ 1. raw volume
 print("1. RAW VOLUME (listings pulled, before any filtering)")
 board_raw = Counter()
-board_raw["realworkfromanywhere"] = open(os.path.join(RAW, "rwfa-sales-and-marketing.xml"), encoding="utf-8").read().count("<item>")
+board_raw["realworkfromanywhere"] = sum(open(f, encoding="utf-8").read().count("<item>") for f in glob.glob(os.path.join(RAW, "rwfa-*.xml")))
 for f in glob.glob(os.path.join(RAW, "wwr-*.xml")):
     board_raw["weworkremotely"] += open(f, encoding="utf-8").read().count("<item>")
 for f in glob.glob(os.path.join(RAW, "jobicy-*.json")):
     board_raw["jobicy"] += len(json.load(open(f, encoding="utf-8")).get("jobs", []))
 board_raw["remoteok"] = sum(len(json.load(open(f, encoding="utf-8"))) - 1 for f in glob.glob(os.path.join(RAW, "remoteok-*.json")))
 board_raw["workingnomads"] = len(json.load(open(os.path.join(RAW, "workingnomads.json"), encoding="utf-8")))
-d4 = json.load(open(os.path.join(RAW, "4dayweek-india.json"), encoding="utf-8"))
+d4 = json.load(open(os.path.join(RAW, "4dayweek.json"), encoding="utf-8"))
 board_raw["4dayweek"] = len(d4.get("data", d4.get("jobs", [])))
 board_raw["remotive"] = len(json.load(open(os.path.join(RAW, "remotive.json"), encoding="utf-8")).get("jobs", []))
 hima = list(csv.DictReader(open(os.path.join(RAW, "himalayas-jobs.csv"), encoding="utf-8")))
@@ -96,7 +96,7 @@ for link, search_title in links:
         fails.append("2 location")
     if ats.NOT_REMOTE_TEXT.search(d["text"]):
         fails.append("3 job text")
-    if ats.JUNIOR.search(title):
+    if ats.config.title_dropped(title):
         fails.append("4 title")
     if not fails and d["remote"] is None and not re.search(r"\bremote\b", f'{place} {d["text"][:3000]}', re.I):
         fails.append("5 no remote signal")

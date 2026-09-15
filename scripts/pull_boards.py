@@ -1,13 +1,10 @@
-"""Pull remote jobs from free board feeds and keep those open to someone in India,
+"""Pull remote jobs from free job site feeds and keep those open where you live (config.py),
 at any age. Writes raw/boards-jobs.csv in the same columns as
 raw/himalayas-jobs.csv so companies_from_jobs.py can read both.
 
-Sources (credit each board and link to its job page):
-  Narrowed at source to marketing, growth and GTM categories:
-    Real Work From Anywhere (sales and marketing RSS), We Work Remotely (sales and marketing RSS),
-    Jobicy (Marketing & Sales, Product & Operations; Anywhere and APAC), Remote OK (tags: see titles.py),
-    4dayweek.io (marketing and operations, remote, India).
-  No filter on the free feed: Working Nomads (~45 jobs), Remotive (~16 jobs, delayed 24h).
+Sources (credit each site and link to its job page); sections are set in config.py:
+  Real Work From Anywhere and We Work Remotely (RSS sections), Jobicy (industry and region),
+  Remote OK (tags), 4dayweek.io (categories, your country), Working Nomads and Remotive (no filter).
   Titles are matched afterwards in companies_from_jobs.py.
 """
 import csv
@@ -20,20 +17,21 @@ import time
 import urllib.parse
 import urllib.request
 
-from titles import REMOTEOK_TAGS
+import config
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW = os.path.join(BASE, "raw")
 OUT = os.path.join(RAW, "boards-jobs.csv")
+os.makedirs(RAW, exist_ok=True)
 NOW = time.time()
-UA = {"User-Agent": "Mozilla/5.0 (jolene-job-search)"}
+UA = {"User-Agent": "Mozilla/5.0 (remote-job-radar)"}
 
 FIELDS = ["query", "title", "companyName", "companySlug", "employmentType", "seniority",
           "minSalary", "maxSalary", "currency", "salaryPeriod", "locationRestrictions",
           "parentCategories", "pubDate", "expiryDate", "applicationLink", "guid"]
 
 WORLDWIDE = re.compile(r"worldwide|anywhere|global|work from anywhere|^remote$|^$", re.I)
-INDIA_OK = re.compile(r"\bindia\b|\bapac\b|asia|south asia", re.I)
+OPEN_TO = config.OPEN_RE  # places that include you, set in config.py
 
 
 def fetch(url, name):
@@ -47,11 +45,11 @@ def fetch(url, name):
 
 
 def where(text):
-    """'' = worldwide, text = region that includes India/APAC, None = not open to India."""
+    """'' = worldwide, text = a region that includes you, None = not open to you."""
     t = (text or "").strip()
     if WORLDWIDE.search(t):
         return ""
-    if INDIA_OK.search(t):
+    if OPEN_TO.search(t):
         return t
     return None
 
@@ -90,20 +88,20 @@ def rss_ts(s):
 
 
 # Real Work From Anywhere: every listing is location-independent by the board's rule
-for get in rss_items(fetch("https://www.realworkfromanywhere.com/remote-sales-and-marketing-jobs/rss.xml",
-                          "rwfa-sales-and-marketing.xml")):
-    title = re.sub(r"\s+at\s+[^@]+$", "", get("title"))
-    add("realworkfromanywhere", title, get("author"), "worldwide", rss_ts(get("pubDate")), get("link"))
+for cat in config.RWFA_CATEGORIES:
+    for get in rss_items(fetch(f"https://www.realworkfromanywhere.com/{cat}/rss.xml", f"rwfa-{cat}.xml")):
+        title = re.sub(r"\s+at\s+[^@]+$", "", get("title"))
+        add("realworkfromanywhere", title, get("author"), "worldwide", rss_ts(get("pubDate")), get("link"))
 
 # We Work Remotely: region field, title is "Company: Role"
-for cat in ["remote-sales-and-marketing-jobs"]:
+for cat in config.WWR_CATEGORIES:
     for get in rss_items(fetch(f"https://weworkremotely.com/categories/{cat}.rss", f"wwr-{cat}.xml")):
         company, _, title = get("title").partition(":")
         add("weworkremotely", title, company, get("region"), rss_ts(get("pubDate")), get("link"), get("type"))
 
 # Jobicy: category and region filters (its tag search matches job text and returns thousands)
-for geo in ["anywhere", "apac"]:
-    for ind in ["marketing", "management"]:
+for geo in config.JOBICY_GEOS:
+    for ind in config.JOBICY_INDUSTRIES:
         d = json.loads(fetch(f"https://jobicy.com/api/v2/remote-jobs?count=200&geo={geo}&industry={ind}",
                              f"jobicy-{geo}-{ind}.json"))
         for j in d.get("jobs", []):
@@ -113,7 +111,7 @@ for geo in ["anywhere", "apac"]:
                 j.get("salaryCurrency") or "USD")
 
 # Remote OK: tag searches (only "marketing" and "growth" exist among target tags)
-for tag in REMOTEOK_TAGS:
+for tag in config.REMOTEOK_TAGS:
     for j in json.loads(fetch(f"https://remoteok.com/api?tag={tag}", f"remoteok-{tag}.json"))[1:]:
         add("remoteok", j.get("position"), j.get("company"), j.get("location", ""), j.get("epoch"), j.get("url"),
             "", j.get("salary_min") or "", j.get("salary_max") or "")
@@ -123,15 +121,15 @@ for j in json.loads(fetch("https://www.workingnomads.com/api/exposed_jobs/", "wo
     ts = time.mktime(time.strptime(j["pub_date"][:19], "%Y-%m-%dT%H:%M:%S")) if j.get("pub_date") else 0
     add("workingnomads", j["title"], j["company_name"], j.get("location", ""), ts, j["url"])
 
-# 4dayweek.io v2: remote marketing and operations roles that allow India
-d = json.loads(fetch("https://4dayweek.io/api/v2/jobs?work_arrangement=remote&country=India&category=marketing,operations&limit=100",
-                     "4dayweek-india.json"))
+# 4dayweek.io v2: remote roles in your categories that allow your country
+d = json.loads(fetch(f"https://4dayweek.io/api/v2/jobs?work_arrangement=remote&country={urllib.parse.quote(config.HOME_COUNTRY)}"
+                     f"&category={config.FOURDAYWEEK_CATEGORIES}&limit=100", "4dayweek.json"))
 for j in d.get("data", d.get("jobs", [])):
     ts = j.get("posted_at")
     if isinstance(ts, str):
         ts = time.mktime(time.strptime(ts[:19].replace("T", " "), "%Y-%m-%d %H:%M:%S"))
     company = (j.get("company") or {}).get("name", "") if isinstance(j.get("company"), dict) else j.get("company", "")
-    add("4dayweek", j.get("title"), company, "India", ts, j.get("url"),
+    add("4dayweek", j.get("title"), company, config.HOME_COUNTRY, ts, j.get("url"),
         "Full Time" if (j.get("contract_type") or "permanent") == "permanent" else "Contractor")
 
 # Remotive (small public feed)
@@ -152,5 +150,5 @@ with open(OUT, "w", newline="", encoding="utf-8") as f:
     w.writeheader()
     w.writerows(unique)
 from collections import Counter
-print(f"{len(unique)} jobs open to India -> {OUT}")
+print(f"{len(unique)} jobs open to you -> {OUT}")
 print(Counter(r["query"] for r in unique))

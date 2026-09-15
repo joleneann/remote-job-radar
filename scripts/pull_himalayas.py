@@ -1,9 +1,7 @@
-"""Pull senior growth, marketing, GTM and product roles open to someone in India
-from the Himalayas public jobs API (source: https://himalayas.app/api).
+"""Search the Himalayas public jobs API for each title in config.py, limited to jobs that
+accept your country (config.HOME_COUNTRY_CODE) at your chosen seniority.
 
-One request per second, page-based search. Writes raw/himalayas-jobs.csv with one
-row per job (deduped on application link). Descriptions are dropped to keep the
-file small; the job URL holds the full post.
+One request per second, page-based search. Writes raw/himalayas-jobs.csv, one row per job.
 """
 import csv
 import json
@@ -14,10 +12,12 @@ import urllib.request
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(BASE, "raw", "himalayas-jobs.csv")
+os.makedirs(os.path.dirname(OUT), exist_ok=True)
 
-from titles import TITLES as QUERIES  # shared title list, see scripts/titles.py
+import config
+QUERIES = config.TITLES  # edit titles in scripts/config.py
 MAX_PAGES = 5  # search is fuzzy: later pages drift away from the title
-SENIORITY = "Senior,Manager,Director,Executive"
+SENIORITY = config.SENIORITY
 FIELDS = ["query", "title", "companyName", "companySlug", "employmentType", "seniority",
           "minSalary", "maxSalary", "currency", "salaryPeriod", "locationRestrictions",
           "parentCategories", "pubDate", "expiryDate", "applicationLink", "guid"]
@@ -42,7 +42,7 @@ rows, seen = [], set()
 for q in QUERIES:
     page = 1
     while True:
-        data = get({"q": q, "country": "IN", "seniority": SENIORITY, "page": page})
+        data = get({"q": q, "country": config.HOME_COUNTRY_CODE, "seniority": SENIORITY, "page": page})
         jobs = data.get("jobs", [])
         for j in jobs:
             key = j.get("applicationLink") or j.get("guid")

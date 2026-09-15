@@ -1,6 +1,6 @@
 """Weekly job refresh. Re-pulls Himalayas and the board feeds, rebuilds the apply
 queue, and writes new-jobs-<date>.csv holding only jobs not seen in any earlier
-run, so Jolene reviews just what's new.
+run, so you review just what's new.
 
 Run: py scripts/weekly_refresh.py   (from hiring-managers/)
 """

@@ -1,6 +1,5 @@
-"""List 1, hiring now: turn raw/himalayas-jobs.csv into one row per company,
-keeping only roles that suit Jolene (growth, marketing, GTM, RevOps, lifecycle,
-research, growth-flavoured product). Writes companies-hiring-now.csv.
+"""Merge every source, keep titles that match config.py, and write the apply queue
+(apply-queue.csv, newest find first) plus one row per company (companies-hiring-now.csv).
 """
 import csv
 import json
@@ -12,30 +11,20 @@ BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(BASE, "raw", "himalayas-jobs.csv")
 OUT = os.path.join(BASE, "companies-hiring-now.csv")
 
-KEEP = re.compile(r"growth|marketing|marketer|lifecycle|go.to.market|\bgtm\b|revops|revenue op|"
-                  r"demand gen|acquisition|activation|retention|\bcrm\b|user research|ux research|"
-                  r"consumer insight|market research|brand|community|monetization|monetisation|"
-                  r"chief of staff|general manager|founder.?s office|media buy|ads manager|"
-                  r"paid (social|search|media)|performance|affiliate|\bugc\b|\bseo\b|revenue strategy|onboarding manager", re.I)
-PRODUCT_OK = re.compile(r"growth|activation|retention|monetization|monetisation|lifecycle|"
-                        r"onboarding|conversion|funnel|experiment", re.I)
-DROP = re.compile(r"account executive|sales (manager|director|representative|lead)|\bsdr\b|\bbdr\b|"
-                  r"engineer(?!ing manager)|developer|designer|intern\b|junior|entry|"
-                  r"data scientist|analyst|accountant|recruiter|talent acquisition|legal|counsel|"
-                  r"representative|student|assistant|talent community|accelerator program|trainee|"
-                  r"business development|account manager|specialist|coordinator|\bva\b|virtual assistant", re.I)
+import config  # noqa: E402
+
+KEEP = config.TITLE_KEEP_RE
+PRODUCT_OK = config.PRODUCT_TITLE_OK_RE
+DROP = config.TITLE_DROP_RE
 # rough annual USD conversion for the pay signal only
 FX = {"USD": 1, "EUR": 1.1, "GBP": 1.27, "CAD": 0.73, "AUD": 0.66, "CHF": 1.12, "SGD": 0.75, "INR": 0.012}
 
 
 # a place in the title usually means the role is locked there, whatever the board says
-PLACE = re.compile(r"\b(emea|dach|uk&?i|uk|anz|latam|nordics?|benelux|cis|federal|japan|korea|china|"
-                   r"hong kong|middle east|mena|europe|eu|us|usa|u\.s\.|north america|americas|canada|"
-                   r"germany|france|spain|italy|brazil|mexico|australia|new zealand|singapore|israel|"
-                   r"poland|netherlands|turkey|africa|gcc|uae|saudi)\b", re.I)
-PLACE_OK = re.compile(r"india|apac|asia|global|worldwide|anywhere|international", re.I)
+PLACE = config.BLOCKED_RE
+PLACE_OK = config.OK_PLACE_RE
 PAREN_PLACE = re.compile(r"\(([A-Z][a-z]+(?: [A-Z][a-z]+)?)\)")
-PAREN_OK = {"Remote", "Global", "Worldwide", "India", "Apac", "Asia", "Contract", "Freelance", "Part-Time"}
+PAREN_OK = {"Remote", "Global", "Worldwide", "Contract", "Freelance", "Part-Time"} | {p.title() for p in config.OPEN_TO}
 
 
 def place_locked(title):
@@ -47,7 +36,7 @@ def place_locked(title):
 
 
 def suits(title):
-    if DROP.search(title) and not re.search(r"(growth|gtm|marketing) engineer", title, re.I):
+    if config.title_dropped(title):
         return False
     if re.search(r"product manager|product lead", title, re.I):
         return bool(PRODUCT_OK.search(title))
@@ -92,7 +81,6 @@ for r in all_jobs():
     if place_locked(r["title"]):
         dropped += 1
         continue
-    # sales and product management are out (her call, 2026-09-15); growth-flavoured product titles stay
     if suits(r["title"]):
         companies[(re.sub(r"[^a-z0-9]", "", r["companyName"].lower()), r["companyName"])].append(r)
         kept += 1
@@ -105,10 +93,10 @@ for (slug, name), jobs in companies.items():
     types = {j["employmentType"] for j in jobs}
     out.append({
         "company": name,
-                "roles": len(jobs),
+        "roles": len(jobs),
         "titles": " | ".join(j["title"] for j in jobs),
         "hire_type": "full-time" if any("full" in t.lower() for t in types) else "contract",
-        "hires_where": "worldwide" if any(not j["locationRestrictions"] for j in jobs) else "india named",
+        "hires_where": "worldwide" if any(not j["locationRestrictions"] for j in jobs) else "your region named",
         "top_salary_usd": top or "",
         "pay_signal": "150k+ published" if top >= 150000 else ("published under 150k" if top else "pay_unknown"),
         "evidence_url": jobs[0]["guid"],

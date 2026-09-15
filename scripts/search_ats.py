@@ -1,6 +1,6 @@
 """Find jobs posted in the past week on company careers pages (ATS boards) through
 Google search (Serper.dev), then check each job's own data for remote status and
-location, dropping anything hybrid, on-site or locked to a country outside India/APAC.
+location, dropping anything hybrid, on-site or locked to a place you don't live (set in config.py).
 
 Writes:
   raw/serper-<date>.json   raw search results
@@ -22,7 +22,8 @@ from datetime import date, datetime, timezone
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW = os.path.join(BASE, "raw")
-UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) jolene-job-search"}
+os.makedirs(RAW, exist_ok=True)
+UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) remote-job-radar"}
 
 # boards bundled into one search each to save credits; the small ones share a single search
 SITE_BUNDLES = [["boards.greenhouse.io", "job-boards.greenhouse.io"], ["jobs.lever.co"], ["jobs.ashbyhq.com"],
@@ -30,7 +31,8 @@ SITE_BUNDLES = [["boards.greenhouse.io", "job-boards.greenhouse.io"], ["jobs.lev
                 ["ats.rippling.com", "breezy.hr", "recruitee.com", "careers.smartrecruiters.com", "teamtailor.com",
                  "jobs.personio.com", "app.dover.com"]]
 
-from titles import TITLE_GROUPS as GROUPS  # shared title list, see scripts/titles.py
+import config
+GROUPS = config.TITLE_GROUPS  # edit titles in scripts/config.py
 MAX_PAGES = 3  # 5 bundles x 3 groups = 15 searches; extra pages only while results are new
 # junior and hybrid titles are removed in Python, not in the query: Google reads only 32 words
 
@@ -38,30 +40,20 @@ FIELDS = ["query", "title", "companyName", "companySlug", "employmentType", "sen
           "minSalary", "maxSalary", "currency", "salaryPeriod", "locationRestrictions",
           "parentCategories", "pubDate", "expiryDate", "applicationLink", "guid"]
 
-# ---------------------------------------------------------------- remote rules
-OK_PLACE = re.compile(r"\b(india|apac|asia|asia[- ]pacific|worldwide|anywhere|global|international)\b", re.I)
-# letter boundaries instead of \b so "U.S.", "(US)" and "US US" all match
-LOCKED_PLACE = re.compile(
-    r"(?<![a-z])(united states|usa|u\.s\.?|us|us only|us-based|canada|united kingdom|uk|england|ireland|"
-    r"europe|european|eu|emea|"
-    r"latam|latin america|americas|north america|germany|france|spain|portugal|netherlands|poland|italy|"
-    r"switzerland|sweden|denmark|norway|finland|australia|new zealand|brazil|mexico|argentina|colombia|"
-    r"israel|japan|singapore|philippines|south africa|nigeria|kenya|dach|nordics|benelux|cet|"
-    r"new york|san francisco|seattle|austin|boston|chicago|denver|los angeles|toronto|london|berlin|"
-    r"amsterdam|paris|dublin|madrid|barcelona|lisbon)(?![a-z])", re.I)
-NOT_REMOTE_TEXT = re.compile(
-    r"\b(hybrid|in[- ]office|on[- ]?site|onsite|must be based in|must reside in|must live in|must be located in|"
-    r"based in the (us|u\.s\.|united states|uk)|us[- ]based|authori[sz]ed to work in the (us|u\.s\.|united states|uk)|"
-    r"commuting distance|relocate to|days a week in (the|our) office|in our (\w+ )?office)\b", re.I)
-US_HOURS = re.compile(r"\b(est|pst|pacific time|eastern time|us time ?zones?|us business hours)\b", re.I)
-JUNIOR = re.compile(r"\b(intern|junior|associate|coordinator|assistant|entry[- ]level|trainee|analyst|specialist|representative)\b", re.I)
+# ---------------------------------------------------------------- remote rules (from config.py)
+OK_PLACE = config.OK_PLACE_RE          # places that include you, or worldwide
+LOCKED_PLACE = config.BLOCKED_RE       # every other place
+NOT_REMOTE_TEXT = config.NOT_REMOTE_TEXT_RE
+US_HOURS = config.HOURS_RE
 
 
 def env_key():
-    for line in open(os.path.join(BASE, ".env"), encoding="utf-8"):
-        if line.startswith("SERPER_API_KEY="):
-            return line.split("=", 1)[1].strip()
-    raise SystemExit("SERPER_API_KEY missing from .env")
+    path = os.path.join(BASE, ".env")
+    if os.path.exists(path):
+        for line in open(path, encoding="utf-8"):
+            if line.startswith("SERPER_API_KEY=") and line.split("=", 1)[1].strip():
+                return line.split("=", 1)[1].strip()
+    return None
 
 
 def http(url, data=None, headers=None, timeout=30):
@@ -185,7 +177,7 @@ def job_details(url):
 
 def verdict(d, search_title):
     title = d["title"] or search_title
-    if JUNIOR.search(title):
+    if config.title_dropped(title):
         return False, "junior title"
     if d["remote"] is False:
         return False, "ATS says hybrid or on-site"
@@ -197,7 +189,7 @@ def verdict(d, search_title):
         return False, f'text says: {m.group(0)}'
     if d["remote"] is None and not re.search(r"\bremote\b", f'{place} {d["text"][:3000]}', re.I):
         return False, "no remote signal"
-    where = "india/apac named" if re.search(r"\b(india|apac|asia)\b", place, re.I) else (
+    where = "your region named" if config.OPEN_RE.search(place) else (
         "worldwide" if OK_PLACE.search(place) else "location not stated, check")
     reason = f'remote: {"yes" if d["remote"] else "text"}; location: {where}'
     if US_HOURS.search(d["text"]):
@@ -207,6 +199,9 @@ def verdict(d, search_title):
 
 def main():
     key = env_key()
+    if not key:
+        print("No SERPER_API_KEY in .env: skipping the careers-page search")
+        return
     today = date.today().isoformat()
     # skip every link already in the queue or already checked in an earlier run (kept or dropped)
     cached = os.path.join(RAW, f"serper-{today}.json")
