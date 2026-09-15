@@ -28,9 +28,8 @@ UA = {"User-Agent": "Mozilla/5.0 (remote-job-radar)"}
 
 FIELDS = ["query", "title", "companyName", "companySlug", "employmentType", "seniority",
           "minSalary", "maxSalary", "currency", "salaryPeriod", "locationRestrictions",
-          "parentCategories", "pubDate", "expiryDate", "applicationLink", "guid"]
+          "parentCategories", "pubDate", "expiryDate", "applicationLink", "guid", "description"]
 
-WORLDWIDE = re.compile(r"worldwide|anywhere|global|work from anywhere|^remote$|^$", re.I)
 OPEN_TO = config.OPEN_RE  # places that include you, set in config.py
 
 
@@ -45,13 +44,12 @@ def fetch(url, name):
 
 
 def where(text):
-    """'' = worldwide, text = a region that includes you, None = not open to you."""
-    t = (text or "").strip()
-    if WORLDWIDE.search(t):
-        return ""
-    if OPEN_TO.search(t):
-        return t
-    return None
+    """'' = worldwide, 'not stated, check' = blank or bare 'Remote', a region that includes you,
+    or None = locked to somewhere else."""
+    label = config.where_label(text)
+    if label in ("", config.UNKNOWN_WHERE) or OPEN_TO.search(label):
+        return label
+    return None if config.BLOCKED_RE.search(label) else config.UNKNOWN_WHERE
 
 
 def slug(name):
@@ -61,17 +59,20 @@ def slug(name):
 rows = []
 
 
-def add(source, title, company, loc, ts, url, jtype="", smin="", smax="", cur="USD"):
+def add(source, title, company, loc, ts, url, jtype="", smin="", smax="", cur="USD", text=""):
     w = where(loc)
     # no age cut-off: an old post that is still listed is still open
     if w is None or not title or not company:
+        return
+    body = config.plain_text(text)
+    if config.lock_reason(loc, body, title):  # the site's own location text, not our label
         return
     ts = ts or NOW
     rows.append({"query": source, "title": html.unescape(title).strip(), "companyName": html.unescape(company).strip(),
                  "companySlug": slug(company), "employmentType": jtype or "Full Time", "seniority": "",
                  "minSalary": smin or "", "maxSalary": smax or "", "currency": cur if smax else "",
                  "salaryPeriod": "annual" if smax else "", "locationRestrictions": w, "parentCategories": "",
-                 "pubDate": int(ts), "expiryDate": "", "applicationLink": url, "guid": url})
+                 "pubDate": int(ts), "expiryDate": "", "applicationLink": url, "guid": url, "description": body})
 
 
 def rss_items(xml):
@@ -91,13 +92,15 @@ def rss_ts(s):
 for cat in config.RWFA_CATEGORIES:
     for get in rss_items(fetch(f"https://www.realworkfromanywhere.com/{cat}/rss.xml", f"rwfa-{cat}.xml")):
         title = re.sub(r"\s+at\s+[^@]+$", "", get("title"))
-        add("realworkfromanywhere", title, get("author"), "worldwide", rss_ts(get("pubDate")), get("link"))
+        add("realworkfromanywhere", title, get("author"), "", rss_ts(get("pubDate")), get("link"),
+            text=get("description"))
 
 # We Work Remotely: region field, title is "Company: Role"
 for cat in config.WWR_CATEGORIES:
     for get in rss_items(fetch(f"https://weworkremotely.com/categories/{cat}.rss", f"wwr-{cat}.xml")):
         company, _, title = get("title").partition(":")
-        add("weworkremotely", title, company, get("region"), rss_ts(get("pubDate")), get("link"), get("type"))
+        add("weworkremotely", title, company, get("region"), rss_ts(get("pubDate")), get("link"), get("type"),
+            text=get("description"))
 
 # Jobicy: category and region filters (its tag search matches job text and returns thousands)
 for geo in config.JOBICY_GEOS:
@@ -108,18 +111,19 @@ for geo in config.JOBICY_GEOS:
             ts = time.mktime(time.strptime(j["pubDate"][:19].replace("T", " "), "%Y-%m-%d %H:%M:%S")) if j.get("pubDate") else 0
             add("jobicy", j["jobTitle"], j["companyName"], j.get("jobGeo", ""), ts, j["url"],
                 ", ".join(j.get("jobType") or []), j.get("annualSalaryMin"), j.get("annualSalaryMax"),
-                j.get("salaryCurrency") or "USD")
+                j.get("salaryCurrency") or "USD", text=j.get("jobDescription", ""))
 
 # Remote OK: tag searches (only "marketing" and "growth" exist among target tags)
 for tag in config.REMOTEOK_TAGS:
     for j in json.loads(fetch(f"https://remoteok.com/api?tag={tag}", f"remoteok-{tag}.json"))[1:]:
         add("remoteok", j.get("position"), j.get("company"), j.get("location", ""), j.get("epoch"), j.get("url"),
-            "", j.get("salary_min") or "", j.get("salary_max") or "")
+            "", j.get("salary_min") or "", j.get("salary_max") or "", text=j.get("description", ""))
 
 # Working Nomads
 for j in json.loads(fetch("https://www.workingnomads.com/api/exposed_jobs/", "workingnomads.json")):
     ts = time.mktime(time.strptime(j["pub_date"][:19], "%Y-%m-%dT%H:%M:%S")) if j.get("pub_date") else 0
-    add("workingnomads", j["title"], j["company_name"], j.get("location", ""), ts, j["url"])
+    add("workingnomads", j["title"], j["company_name"], j.get("location", ""), ts, j["url"],
+        text=j.get("description", ""))
 
 # 4dayweek.io v2: remote roles in your categories that allow your country
 d = json.loads(fetch(f"https://4dayweek.io/api/v2/jobs?work_arrangement=remote&country={urllib.parse.quote(config.HOME_COUNTRY)}"
@@ -130,13 +134,14 @@ for j in d.get("data", d.get("jobs", [])):
         ts = time.mktime(time.strptime(ts[:19].replace("T", " "), "%Y-%m-%d %H:%M:%S"))
     company = (j.get("company") or {}).get("name", "") if isinstance(j.get("company"), dict) else j.get("company", "")
     add("4dayweek", j.get("title"), company, config.HOME_COUNTRY, ts, j.get("url"),
-        "Full Time" if (j.get("contract_type") or "permanent") == "permanent" else "Contractor")
+        "Full Time" if (j.get("contract_type") or "permanent") == "permanent" else "Contractor",
+        text=j.get("description", ""))
 
 # Remotive (small public feed)
 for j in json.loads(fetch("https://remotive.com/api/remote-jobs", "remotive.json")).get("jobs", []):
     ts = time.mktime(time.strptime(j["publication_date"][:19], "%Y-%m-%dT%H:%M:%S"))
     add("remotive", j["title"], j["company_name"], j.get("candidate_required_location", ""), ts, j["url"],
-        (j.get("job_type") or "").replace("_", " ").title())
+        (j.get("job_type") or "").replace("_", " ").title(), text=j.get("description", ""))
 
 seen, unique = set(), []
 for r in rows:

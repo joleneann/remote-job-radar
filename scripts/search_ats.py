@@ -38,7 +38,7 @@ MAX_PAGES = 3  # 5 bundles x 3 groups = 15 searches; extra pages only while resu
 
 FIELDS = ["query", "title", "companyName", "companySlug", "employmentType", "seniority",
           "minSalary", "maxSalary", "currency", "salaryPeriod", "locationRestrictions",
-          "parentCategories", "pubDate", "expiryDate", "applicationLink", "guid"]
+          "parentCategories", "pubDate", "expiryDate", "applicationLink", "guid", "description"]
 
 # ---------------------------------------------------------------- remote rules (from config.py)
 OK_PLACE = config.OK_PLACE_RE          # places that include you, or worldwide
@@ -197,11 +197,9 @@ def verdict(d, search_title):
     if d["remote"] is False:
         return False, "ATS says hybrid or on-site"
     place = f'{d["location"]} {title}'
-    if LOCKED_PLACE.search(place) and not OK_PLACE.search(place):
-        return False, f'location locked: {LOCKED_PLACE.search(place).group(0)}'
-    m = NOT_REMOTE_TEXT.search(d["text"])
-    if m:
-        return False, f'text says: {m.group(0)}'
+    locked = config.lock_reason(d["location"], d["text"], title)
+    if locked:
+        return False, locked
     if d["remote"] is None and not re.search(r"\bremote\b", f'{place} {d["text"][:3000]}', re.I):
         return False, "no remote signal"
     where = "your region named" if config.OPEN_RE.search(place) else (
@@ -280,7 +278,7 @@ def main():
                          "currency": "USD" if d["salary_max"] else "", "salaryPeriod": "annual" if d["salary_max"] else "",
                          "locationRestrictions": "" if "worldwide" in reason else (d["location"].strip()[:120] or "not stated, check"),
                          "parentCategories": reason, "pubDate": int(d["posted"] or time.time()),
-                         "expiryDate": "", "applicationLink": link, "guid": link})
+                         "expiryDate": "", "applicationLink": link, "guid": link, "description": d["text"][:30000]})
 
     seen_ats = os.path.join(BASE, "seen-ats.txt")
     prior = set(open(seen_ats, encoding="utf-8").read().split()) if os.path.exists(seen_ats) else set()

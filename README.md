@@ -38,11 +38,13 @@ TITLE_GROUPS = {
 TITLE_KEEP = ["growth", "marketing", "lifecycle", ...]   # a title must contain one of these
 TITLE_DROP = ["account executive", "junior", "analyst", ...]   # ...and none of these
 SENIORITY = "Senior,Manager,Director,Executive"
+PAY_FLOOR_USD = 80000
 ```
 
 - `TITLE_GROUPS` is what gets searched. Each group is one Google search per careers site, so keep groups to 5 to 9 titles. More groups means more searches per run.
 - `TITLE_KEEP` and `TITLE_DROP` decide which titles make it into your queue, since some job sites return whole sections (all of marketing, all of sales). Use `\b` around short words so `seo` doesn't match inside other words.
 - `SENIORITY` accepts Entry-level, Mid-level, Senior, Manager, Director and Executive.
+- `PAY_FLOOR_USD` drops jobs whose published pay tops out below it (annual USD). Jobs with no published pay are kept. Set it to 0 to keep everything.
 
 For example, a data analyst in Brazil would set `TITLE_GROUPS = {"data": ["data analyst", "analytics engineer", "BI analyst"]}`, put `"data"` and `"analytics"` in `TITLE_KEEP`, and remove `"analyst"` and `r"engineer(?!ing manager)"` from `TITLE_DROP`.
 
@@ -95,17 +97,20 @@ python scripts/funnel_stats.py
 | `scripts/pull_boards.py` | Pulls your sections of We Work Remotely, Real Work From Anywhere, Jobicy, Remote OK and 4dayweek.io, plus Working Nomads and Remotive (no filter available). Keeps jobs open worldwide or to a place that includes you. |
 | `scripts/search_ats.py` | Google search (via Serper) for past-week jobs on company careers pages: Greenhouse, Lever, Ashby, Workable, Workday, Rippling, Breezy, Recruitee, SmartRecruiters, Teamtailor, Personio and Dover. Each result is then checked against the careers system's own data. |
 | `scripts/companies_from_jobs.py` | Merges every source, removes duplicates and titles outside your roles, and writes the apply queue ordered by date found. |
-| `scripts/weekly_refresh.py` | Runs everything and writes `new-jobs-<date>.csv` with only the jobs not seen in earlier runs. |
+| `scripts/recheck_all.py` | Rechecks every job ever found against the current filters and each job's live page, dropping jobs no longer listed. Writes `all-jobs-kept.csv` and `all-jobs-checked.csv` (every job with its reason). |
+| `scripts/weekly_refresh.py` | Runs everything and writes `new-jobs-<date>.csv` with only the jobs that pass every filter and weren't seen in earlier runs. |
 | `scripts/funnel_stats.py` | Prints stage-by-stage counts for a run: jobs in, drops by reason, jobs left. |
 
 ## Telling real remote from fake remote
 
-Each careers-page job is checked in four steps, and every kept job records why it passed:
+Every job, from every source, goes through the same checks. Job sites' own location tags are not trusted on their own.
 
-1. **Structured remote field.** Greenhouse, Lever, Ashby and Workday expose a per-job API; other boards carry schema.org `JobPosting` data. A job marked hybrid or on-site is dropped.
-2. **Location.** Kept if worldwide, open to a place in `OPEN_TO`, or no country is required. Dropped if limited to anywhere else.
-3. **Job text.** Dropped on phrases like "hybrid", "in-office" or "commuting distance", or "must be based in" / "authorized to work in" followed by a place that isn't yours. Time-zone requirements are flagged, not dropped.
-4. **Title.** Anything matching `TITLE_DROP` is dropped.
+1. **Structured remote field.** Greenhouse, Lever, Ashby and Workday expose a per-job API; other careers sites carry schema.org `JobPosting` data. A job marked hybrid, on-site or flex is dropped.
+2. **Location.** Kept if worldwide or open to a place in `OPEN_TO`. Dropped if limited to anywhere else, including US state names or codes ("Austin, TX") and "nationwide". A blank location or a bare "Remote" is treated as unknown, never as worldwide, and marked "not stated, check".
+3. **Job text, on every source.** The full description is read, including jobs from Himalayas and the job site feeds. Dropped on "hybrid", "in-office" or "commuting distance", on "must be based in", "remote within" or "authorized to work in" followed by a place that isn't yours, and on US-only signs: "we do not sponsor", "home location in the US or Canada", 401(k) and "nationwide". The US-only signs don't apply when the text names your region or worldwide, or when the US is in `OPEN_TO`. Time-zone requirements are flagged, not dropped.
+4. **Office lists.** A location like "Austin, TX +24 more" hides the full list, so it isn't dropped: the job text decides, and the location is marked to check for your country.
+5. **Title and pay.** Titles matching `TITLE_DROP` are dropped. Published pay below `PAY_FLOOR_USD` is dropped; unpublished pay is kept.
+6. **Still listed.** `recheck_all.py` reloads every job ever found and drops the ones no longer listed.
 
 ## Keeping search costs low
 

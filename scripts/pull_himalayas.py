@@ -20,14 +20,14 @@ MAX_PAGES = 5  # search is fuzzy: later pages drift away from the title
 SENIORITY = config.SENIORITY
 FIELDS = ["query", "title", "companyName", "companySlug", "employmentType", "seniority",
           "minSalary", "maxSalary", "currency", "salaryPeriod", "locationRestrictions",
-          "parentCategories", "pubDate", "expiryDate", "applicationLink", "guid"]
+          "parentCategories", "pubDate", "expiryDate", "applicationLink", "guid", "description"]
 
 
 def get(params):
     url = "https://himalayas.app/jobs/api/search?" + urllib.parse.urlencode(params)
     for attempt in range(4):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "jolene-job-search/1.0"})
+            req = urllib.request.Request(url, headers={"User-Agent": "remote-job-radar/1.0"})
             with urllib.request.urlopen(req, timeout=30) as r:
                 return json.load(r)
         except urllib.error.HTTPError as e:
@@ -49,7 +49,8 @@ for q in QUERIES:
             if key in seen:
                 continue
             seen.add(key)
-            row = {f: j.get(f, "") for f in FIELDS if f != "query"}
+            row = {f: j.get(f, "") for f in FIELDS if f not in ("query", "description")}
+            row["description"] = config.plain_text(j.get("description", ""))
             row["query"] = q
             for f in ("seniority", "locationRestrictions", "parentCategories"):
                 row[f] = "; ".join(row[f] or [])

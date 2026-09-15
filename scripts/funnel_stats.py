@@ -15,6 +15,8 @@ import sys
 import time
 from collections import Counter
 
+csv.field_size_limit(10 ** 7)
+
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW = os.path.join(BASE, "raw")
 sys.path.insert(0, os.path.join(BASE, "scripts"))

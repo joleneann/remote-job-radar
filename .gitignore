@@ -4,6 +4,7 @@
 # job data and run state stay local (board terms: link back, don't republish listings)
 raw/
 *.csv
+*.tsv
 *.txt
 found-dates.json
 

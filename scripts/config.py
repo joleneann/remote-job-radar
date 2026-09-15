@@ -32,7 +32,7 @@ TITLE_KEEP = [
 ]
 # ...and is removed if it contains any of these, even when it matched TITLE_KEEP.
 TITLE_DROP = [
-    "account executive", r"sales (manager|director|representative|lead)", r"\bsdr\b", r"\bbdr\b",
+    "account executive", r"\bsales\b", r"\bsdr\b", r"\bbdr\b",
     r"engineer(?!ing manager)", "developer", "designer", r"intern\b", "junior", "entry", "trainee",
     "associate", "data scientist", "analyst", "accountant", "recruiter", "talent acquisition", "legal",
     "counsel", "representative", "student", "assistant", "talent community", "accelerator program",
@@ -43,6 +43,10 @@ TITLE_DROP_EXCEPT = [r"(growth|gtm|marketing) engineer"]
 # A product manager title stays only if it also contains one of these.
 PRODUCT_TITLE_OK = ["growth", "activation", "retention", "monetization", "monetisation", "lifecycle",
                     "onboarding", "conversion", "funnel", "experiment"]
+
+# Drop jobs whose published pay tops out below this (annual USD). Jobs with no published pay are kept.
+# Jolene's floor for the scanner is $80k (set 2026-09-15). Set to 0 to keep everything.
+PAY_FLOOR_USD = 80000
 
 # Himalayas seniority levels to include: Entry-level, Mid-level, Senior, Manager, Director, Executive
 SENIORITY = "Senior,Manager,Director,Executive"
@@ -115,8 +119,87 @@ NOT_REMOTE_TEXT_RE = re.compile(
     r"days a week in (the|our) office|in our (\w+ )?office)\b"
     r"|(must|should|need to) (be based|reside|live|be located|be resident) in (the )?(" + _blocked_alt + r")(?![a-z])"
     r"|(authori[sz]ed|eligible|permitted|legally able) to work in (the )?(" + _blocked_alt + r")(?![a-z])"
+    r"|(remote|work|working|located|based|live|living|reside|residing|anywhere|candidates) (with)?in (the )?(" + _blocked_alt + r")(?![a-z])(?![ /-]*(eu |pacific |eastern |central )?(time|hours|business|timezone))"
+    r"|(?<![a-z])(" + _blocked_alt + r")( office)? only(?![a-z])"
+    r"|open (only )?(in|to) (candidates in |residents of )?(the )?(" + _blocked_alt + r")(?![a-z])"
     r"|(?<![a-z])(" + _blocked_alt + r")-based\b", re.I)
 HOURS_RE = words(HOURS_FLAG)
+
+# ---- signs a job is limited to the US, applied unless the US is in OPEN_TO
+US_OPEN = bool({"united states", "usa", "us"} & _open)
+US_STATES = [
+    "alabama", "alaska", "arizona", "arkansas", "california", "colorado", "connecticut", "delaware", "florida",
+    "georgia", "hawaii", "idaho", "illinois", "indiana", "iowa", "kansas", "kentucky", "louisiana", "maine",
+    "maryland", "massachusetts", "michigan", "minnesota", "mississippi", "missouri", "montana", "nebraska",
+    "nevada", "new hampshire", "new jersey", "new mexico", "new york", "north carolina", "north dakota", "ohio",
+    "oklahoma", "oregon", "pennsylvania", "rhode island", "south carolina", "south dakota", "tennessee", "texas",
+    "utah", "vermont", "virginia", "washington", "west virginia", "wisconsin", "wyoming", "district of columbia",
+]
+US_STATE_RE = re.compile(
+    r"(?<![a-z])(" + "|".join(US_STATES) + r")(?![a-z])", re.I)
+US_STATE_CODE_RE = re.compile(  # "Austin, TX" or "Remote - CA"
+    r"(,|-|\u2013)\s?(AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|"
+    r"NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC)\b")
+MORE_LOCATIONS_RE = re.compile(r"\+\s?\d+\s*more", re.I)          # "Austin, TX +24 more"
+NATIONAL_RE = re.compile(r"(?<![a-z])(nationwide|national)(?![a-z])", re.I)
+US_TEXT_RE = re.compile(
+    r"(?<![a-z])nationwide(?![a-z])"
+    r"|(do not|don't|cannot|can't|unable to|will not|won't|not able to|does not|are not able to)\s+"
+    r"(currently\s+)?(offer\s+|provide\s+)?(visa\s+|employment\s+)?sponsor"
+    r"|no (visa )?sponsorship"
+    r"|home (location|base|address)[^.]{0,40}?(in|within) (the )?(u\.?s\.?a?|united states|us or canada|canada)"
+    r"|401\s?\(?k\)?", re.I)
+UNKNOWN_WHERE = "not stated, check"
+
+
+def plain_text(html_text, limit=30000):
+    """Job description HTML to plain text, capped so CSV files stay small."""
+    import html as _html
+    t = re.sub(r"<[^>]+>", " ", _html.unescape(_html.unescape(html_text or "")))
+    return re.sub(r"\s+", " ", t).strip()[:limit]
+
+
+def lock_reason(location, text="", title=""):
+    """Why a job is not open to you, or None. Checks the location field, the title and the job text."""
+    loc, txt = (location or "").strip(), text or ""
+    place = f"{loc} {title}"
+    loc_ok = bool(OK_PLACE_RE.search(place))
+    # "Austin, TX +24 more": the full office list is hidden, so the shown city proves nothing.
+    # Skip location checks and let the job text decide; where_label marks it for checking.
+    hidden_list = bool(MORE_LOCATIONS_RE.search(loc))
+    m = BLOCKED_RE.search(title if hidden_list else place)
+    if m and not loc_ok:
+        return f"location locked: {m.group(0)}"
+    m = NOT_REMOTE_TEXT_RE.search(txt)
+    if m:
+        return f"text says: {m.group(0)}"
+    if not US_OPEN:
+        if not loc_ok and not hidden_list:
+            for rx, label in ((US_STATE_RE, "US state in location"), (US_STATE_CODE_RE, "US state in location"),
+                              (NATIONAL_RE, "nationwide")):
+                m = rx.search(loc)
+                if m:
+                    return f"{label}: {m.group(0).strip()}"
+        # checked even when a site tags the job with your region: tags are often wrong
+        text_ok = OPEN_RE.search(txt) or re.search(r"worldwide|anywhere in the world|any country", txt, re.I)
+        m = US_TEXT_RE.search(txt)
+        if m and not text_ok:
+            return f"US-only wording: {m.group(0).strip()}"
+    return None
+
+
+def where_label(location):
+    """'' for worldwide, 'not stated, check' for blank or a bare 'Remote', otherwise the location as given."""
+    loc = (location or "").strip()
+    if re.fullmatch(r"(fully |100% )?remote( only)?|", loc, re.I):
+        return UNKNOWN_WHERE
+    if MORE_LOCATIONS_RE.search(loc) and not OPEN_RE.search(loc):
+        return f"{loc} (full list hidden, check for {HOME_COUNTRY})"
+    if re.search("|".join(WORLDWIDE_WORDS), loc, re.I) and not BLOCKED_RE.search(loc):
+        return ""
+    return loc
+
+
 TITLE_KEEP_RE = re.compile("|".join(TITLE_KEEP), re.I)
 TITLE_DROP_RE = re.compile("|".join(TITLE_DROP), re.I)
 TITLE_DROP_EXCEPT_RE = re.compile("|".join(TITLE_DROP_EXCEPT), re.I)
