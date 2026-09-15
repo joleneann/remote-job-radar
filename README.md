@@ -44,6 +44,51 @@ py scripts/weekly_refresh.py
 
 Outputs (`apply-queue.csv`, `new-jobs-<date>.csv`, `raw/`) stay local and are not committed.
 
+## Change the job titles
+
+Titles are set in three places. Edit all three so every source looks for the same roles.
+
+**1. `scripts/pull_himalayas.py`: what to ask Himalayas for**
+
+```python
+QUERIES = ["growth", "marketing", "go-to-market", "gtm", "revops", ...]
+SENIORITY = "Senior,Manager,Director,Executive"
+```
+
+Replace the keywords with your own (for example `["data analyst", "analytics engineer"]`). `SENIORITY` accepts any of: Entry-level, Mid-level, Senior, Manager, Director, Executive.
+
+**2. `scripts/search_ats.py`: what to search careers pages for**
+
+```python
+GROUPS = {
+    "gtm": ["GTM engineer", "revops", "revenue operations", ...],
+    "growth": ["head of growth", "growth marketing", "lifecycle", ...],
+    "marketing": ["head of marketing", "product marketing", ...],
+}
+```
+
+Each group becomes one search per careers site, so keep groups to about 5 to 9 titles (Google reads only the first 32 words of a query). More groups means more Serper credits per run. `JUNIOR` in the same file lists title words that get dropped (intern, junior, analyst...); remove any that match your target level.
+
+**3. `scripts/companies_from_jobs.py`: which titles make it into the queue**
+
+Board feeds return every kind of job, so this file keeps only titles that match your roles:
+
+- `KEEP`: words a title must contain to stay (growth, marketing, lifecycle, revops...).
+- `DROP`: words that remove a title even if it matched `KEEP` (account executive, engineer, designer, analyst...).
+- `PRODUCT_OK`: a product manager title stays only if it also contains one of these words.
+
+Both are regular expressions: separate words with `|`, and use `\b` around short words so `seo` doesn't match inside other words.
+
+After editing, run `py scripts/weekly_refresh.py` and check `raw/ats-checked.csv`, which lists every careers-page result with the reason it was kept or dropped.
+
+## Hunting from a country other than India
+
+The location rules are set to India. To change them:
+
+- `scripts/pull_himalayas.py`: `"country": "IN"` (any ISO country code).
+- `scripts/pull_boards.py`: `INDIA_OK` (region words that count as open to you) and `country=India` in the 4dayweek.io URL.
+- `scripts/search_ats.py`: `OK_PLACE` (places that count as open to you) and `LOCKED_PLACE` (places that lock a job out; remove your own country from it).
+
 ## Sources
 
 Job data comes from [Himalayas](https://himalayas.app), [We Work Remotely](https://weworkremotely.com), [Real Work From Anywhere](https://www.realworkfromanywhere.com), [Jobicy](https://jobicy.com), [Remote OK](https://remoteok.com), [Working Nomads](https://www.workingnomads.com), [4dayweek.io](https://4dayweek.io), [Remotive](https://remotive.com) and company careers pages. Every job links back to its original posting. Listings are not republished.
