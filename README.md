@@ -1,6 +1,4 @@
-# remote-job-radar
-
-A weekly pipeline that finds senior growth, GTM and marketing jobs that are genuinely remote and open to someone based in India, then drops everything that only looks remote.
+A pipeline that finds senior growth, GTM and marketing jobs that are genuinely remote and open to someone based in India, then drops everything that only looks remote.
 
 Most "remote" searches return roles that are hybrid, on-site, or locked to one country. This pulls from job board feeds and from company careers pages, checks each job's own data, and keeps a single queue ordered by when each job was found.
 
