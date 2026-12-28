@@ -6,6 +6,7 @@ raw/
 *.csv
 *.tsv
 *.txt
+!data/*.txt
 found-dates.json
 
 __pycache__/

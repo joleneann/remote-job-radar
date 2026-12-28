@@ -15,8 +15,8 @@ OUT = os.path.join(BASE, "raw", "himalayas-jobs.csv")
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 
 import config
-QUERIES = config.TITLES  # edit titles in scripts/config.py
-MAX_PAGES = 5  # search is fuzzy: later pages drift away from the title
+QUERIES = config.TITLES + config.HIMALAYAS_EXTRA  # edit titles in scripts/config.py
+MAX_PAGES = 10  # search is fuzzy: later pages drift away from the title
 SENIORITY = config.SENIORITY
 FIELDS = ["query", "title", "companyName", "companySlug", "employmentType", "seniority",
           "minSalary", "maxSalary", "currency", "salaryPeriod", "locationRestrictions",

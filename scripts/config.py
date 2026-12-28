@@ -48,6 +48,12 @@ PRODUCT_TITLE_OK = ["growth", "activation", "retention", "monetization", "moneti
 # Jolene's floor for the scanner is $80k (set 2026-09-15). Set to 0 to keep everything.
 PAY_FLOOR_USD = 80000
 
+# Extra titles for Himalayas only (free, so no need to ration searches).
+HIMALAYAS_EXTRA = ["growth", "marketing manager", "marketing director", "go to market", "GTM", "CRM", "user acquisition",
+                   "head of customer success", "director of customer success", "head of partnerships", "brand marketing",
+                   "content marketing", "community", "SEO", "growth product manager", "chief marketing officer",
+                   "monetization", "affiliate marketing", "customer marketing", "partner marketing"]
+
 # Himalayas seniority levels to include: Entry-level, Mid-level, Senior, Manager, Director, Executive
 SENIORITY = "Senior,Manager,Director,Executive"
 
@@ -73,7 +79,8 @@ HOURS_FLAG = ["est", "pst", "pacific time", "eastern time", r"us time ?zones?", 
 # 3. JOB SITE SECTIONS
 # =====================================================================================
 
-WWR_CATEGORIES = ["remote-sales-and-marketing-jobs"]       # We Work Remotely RSS sections
+WWR_CATEGORIES = ["remote-sales-and-marketing-jobs", "remote-management-and-finance-jobs", "remote-product-jobs",
+                  "remote-customer-support-jobs", "all-other-remote-jobs"]       # We Work Remotely RSS sections
 RWFA_CATEGORIES = ["remote-sales-and-marketing-jobs"]      # Real Work From Anywhere RSS sections
 JOBICY_INDUSTRIES = ["marketing", "management"]            # jobicy.com/api/v2/remote-jobs?get=industries
 FOURDAYWEEK_CATEGORIES = "marketing,operations"            # 4dayweek.io categories
@@ -98,7 +105,8 @@ PLACES = [
     "hong kong", "taiwan", "pakistan", "bangladesh", "sri lanka", "australia", "new zealand", "anz",
     "new york", "san francisco", "seattle", "austin", "boston", "chicago", "denver", "los angeles",
     "toronto", "london", "berlin", "amsterdam", "paris", "dublin", "madrid", "barcelona", "lisbon",
-    "bangalore", "bengaluru", "mumbai", "delhi", "manila", "sao paulo", "federal",
+    "manila", "sao paulo", "federal", "amer", "namer", "noram", "est", "pst", "iberia", "ukraine", "greece", "hungary", "bulgaria",
+    "serbia", "croatia", "estonia", "lithuania", "latvia", "cyprus", "georgia", "ghana", "costa rica", "uruguay",
 ]
 _open = {p.lower() for p in OPEN_TO}
 BLOCKED = [p for p in PLACES if p not in _open and p.replace("\\", "") not in _open]

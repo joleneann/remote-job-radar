@@ -86,6 +86,14 @@ On Windows, use `py` instead of `python`. Your jobs land in `apply-queue.csv`, n
 python scripts/funnel_stats.py
 ```
 
+**5. Search every company at once (optional, free)**
+
+```
+python scripts/full_sweep.py
+```
+
+This reads the careers boards of about 16,000 companies directly, any posting date, plus fund portfolio boards, Y Combinator, Workable and Hacker News hiring threads. It uses no search credits and takes about 25 minutes. New roles land in `new-roles-<date>.csv`, sorted into *open* (names your region or worldwide), *check* (mixed signals) and *unstated* (no place given). Before applying, run `python scripts/check_form.py "company~title"`: it shows the ad's location lines and any work-permit question on its Greenhouse form, which often gives away a country limit the ad leaves out.
+
 `raw/ats-checked.csv` lists every careers-page result with the reason it was kept or dropped. Run it once, or schedule `weekly_refresh.py` to run every week. Outputs stay on your computer and are not committed.
 
 ## How it works
@@ -99,6 +107,11 @@ python scripts/funnel_stats.py
 | `scripts/companies_from_jobs.py` | Merges every source, removes duplicates and titles outside your roles, and writes the apply queue ordered by date found. |
 | `scripts/recheck_all.py` | Rechecks every job ever found against the current filters and each job's live page, dropping jobs no longer listed. Writes `all-jobs-kept.csv` and `all-jobs-checked.csv` (every job with its reason). |
 | `scripts/weekly_refresh.py` | Runs everything and writes `new-jobs-<date>.csv` with only the jobs that pass every filter and weren't seen in earlier runs. |
+| `scripts/full_sweep.py` | Runs the wide free search (step 5) and writes `new-roles-<date>.csv`. |
+| `scripts/pull_company_boards.py` | Reads every company in `data/` on Greenhouse, Lever and Ashby, plus Workable and Hacker News. Paced, and picks up where it stopped. |
+| `scripts/pull_fund_boards.py`, `scripts/pull_yc.py` | Venture fund portfolio boards in `data/fund-boards.txt`, and Y Combinator jobs. |
+| `scripts/judge.py` | Sorts every role by how open it is to you and keeps the reason. |
+| `scripts/check_form.py` | Location, pay and work-permit lines for one role. |
 | `scripts/funnel_stats.py` | Prints stage-by-stage counts for a run: jobs in, drops by reason, jobs left. |
 
 ## Telling real remote from fake remote
@@ -124,4 +137,4 @@ With the default three title groups, a run uses about 15 to 25 searches.
 
 ## Sources
 
-Job data comes from [Himalayas](https://himalayas.app), [We Work Remotely](https://weworkremotely.com), [Real Work From Anywhere](https://www.realworkfromanywhere.com), [Jobicy](https://jobicy.com), [Remote OK](https://remoteok.com), [Working Nomads](https://www.workingnomads.com), [4dayweek.io](https://4dayweek.io), [Remotive](https://remotive.com) and company careers pages. Every job links back to its original posting. Listings are not republished.
+The company list in `data/` comes from [job-board-aggregator](https://github.com/Feashliaa/job-board-aggregator) (MIT). Job data comes from [Himalayas](https://himalayas.app), [We Work Remotely](https://weworkremotely.com), [Real Work From Anywhere](https://www.realworkfromanywhere.com), [Jobicy](https://jobicy.com), [Remote OK](https://remoteok.com), [Working Nomads](https://www.workingnomads.com), [4dayweek.io](https://4dayweek.io), [Remotive](https://remotive.com) and company careers pages. Every job links back to its original posting. Listings are not republished.

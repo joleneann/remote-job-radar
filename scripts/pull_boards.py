@@ -15,6 +15,8 @@ import os
 import re
 import time
 import urllib.parse
+import http.client
+import urllib.error
 import urllib.request
 
 import config
@@ -36,8 +38,15 @@ OPEN_TO = config.OPEN_RE  # places that include you, set in config.py
 def fetch(url, name):
     path = os.path.join(RAW, name)
     req = urllib.request.Request(url, headers=UA)
-    with urllib.request.urlopen(req, timeout=60) as r:
-        data = r.read()
+    for tries_left in (2, 1, 0):          # a slow site gets two more chances
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                data = r.read()
+            break
+        except (TimeoutError, ConnectionError, http.client.IncompleteRead, urllib.error.URLError):
+            if not tries_left:
+                raise
+            time.sleep(5)
     open(path, "wb").write(data)
     time.sleep(1)
     return data.decode("utf-8", "replace")
@@ -60,13 +69,11 @@ rows = []
 
 
 def add(source, title, company, loc, ts, url, jtype="", smin="", smax="", cur="USD", text=""):
-    w = where(loc)
-    # no age cut-off: an old post that is still listed is still open
-    if w is None or not title or not company:
+    # keep everything: judge.py reads the full ad and decides. Filtering here on single words
+    # ("hybrid", "onsite") used to throw away good jobs.
+    if not title or not company:
         return
-    body = config.plain_text(text)
-    if config.lock_reason(loc, body, title):  # the site's own location text, not our label
-        return
+    w, body = (loc or "").strip(), config.plain_text(text)
     ts = ts or NOW
     rows.append({"query": source, "title": html.unescape(title).strip(), "companyName": html.unescape(company).strip(),
                  "companySlug": slug(company), "employmentType": jtype or "Full Time", "seniority": "",
@@ -92,7 +99,7 @@ def rss_ts(s):
 for cat in config.RWFA_CATEGORIES:
     for get in rss_items(fetch(f"https://www.realworkfromanywhere.com/{cat}/rss.xml", f"rwfa-{cat}.xml")):
         title = re.sub(r"\s+at\s+[^@]+$", "", get("title"))
-        add("realworkfromanywhere", title, get("author"), "", rss_ts(get("pubDate")), get("link"),
+        add("realworkfromanywhere", title, get("author"), "Worldwide (site rule)", rss_ts(get("pubDate")), get("link"),
             text=get("description"))
 
 # We Work Remotely: region field, title is "Company: Role"
