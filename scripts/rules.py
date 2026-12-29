@@ -129,6 +129,8 @@ def below_floor(pay, employment_type=""):
 
 COLUMNS = ["Found", "Age", "India Eligible", "Job Link", "Company", "Role", "Employment Type", "Pay", "Red Flags", "Green Flags", "Notes"]
 HOURS = re.compile(r"time ?zone|\b(US|UK|EU|European|American|Pacific|Eastern|evening|night|working) (time|hours|shift)|overlap|\bP[SD]?T\b|\bE[SD]T\b|\bCET\b|\d ?(am|pm)\b", re.I)
+# Fully remote means anywhere in the country. An ad that makes you live in a named city is not remote, so it stays off the sheet.
+CITY_BOUND = re.compile(r"must (?:live|be based|be located|be|reside) in\b|only if you (?:are based|live) in\b|(?:have|need) to live in\b", re.I)
 UNSURE = re.compile(r"no country|not found|may be|unclear|could not|unchecked|not clear|no word on", re.I)
 
 
@@ -165,6 +167,7 @@ def check_row(row):
     if below_floor(r["Pay"], r["Employment Type"]): bad.append("pay is below 20 lakh a year at full-time hours")
     if bare_years(r["Red Flags"]): bad.append(f"say years of what: {bare_years(r['Red Flags'])}")
     if NO_EMPLOYER.search(r["Company"]): bad.append("the ad does not name the employer, so Company must be NA")
+    if CITY_BOUND.search(f"{r['Red Flags']} {r['Notes']}"): bad.append("you must live in a named place, so it is not remote: leave it off")
     if HOURS.search(r["Red Flags"]): bad.append("working hours are never a red flag")
     if UNSURE.search(r["Red Flags"]): bad.append("doubts go under Notes, not Red Flags")
     if r["India Eligible"] == "Unclear" and r["Notes"] == "None": bad.append("Unclear needs its reason under Notes")
