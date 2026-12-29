@@ -127,6 +127,27 @@ def below_floor(pay, employment_type=""):
     return amount < FLOOR_INR
 
 
+# Two tabs with the same columns. A company based in India, or run mainly from India, goes on the Indian tab; every other company on the Global tab.
+# Where the company is based decides, not where the job may be done: a foreign company hiring in India is Global. Look up a company you do not know,
+# add it here if it is Indian, and use the Global tab when it cannot be found.
+TABS = {"global": "Global Companies", "indian": "Indian Companies"}
+INDIAN_COMPANIES = set("""
+Adalat AI; Affclix; Agnost AI; Akomi; Aziro Technologies; Blazly; Bureau; Cenara; Climate Collective Foundation; CloudKeeper; Crea8; Deft; DNA Growth;
+Eloelo; Emitrr; FovndX; FyerX Global; Gravity; Hirezy.ai; IndieFolio Network; INSIDEA; iProfit; ITC; KOLPlanet; Lab0; Loop Subscriptions; Magi;
+Magure; misspoppins; Monk Commerce; NestifyTech Solutions; NOCT; Pepagora; Phinite AI; Realfast; Refold AI; SigNoz; SocylBuzz; Solo Network;
+SpotDraft; Sprinto; SuperAudit AI; Swades AI; SysTechCare Support; Technoidentity; TechStyle Ventures; The Convergence Foundation; Toddle; Tolication;
+Triveous; Vellko Media; Vihara; Weekday; Whiplr
+""".replace("\n", " ").strip().lower().split("; "))
+INDIAN_BOARDS = re.compile(r"iimjobs\.com|cutshort\.io|hirist\.tech|instahyre\.com", re.I)
+
+
+def tab_for(company, link="", pay=""):
+    """The tab a job goes on. An unnamed employer counts as Indian when it pays in rupees or advertises on an India-only board."""
+    name = re.sub(r" \(via.*", "", company or "").strip()
+    indian = name.lower() in INDIAN_COMPANIES or (name == "NA" and bool(INDIAN_BOARDS.search(link) or re.search(r"₹|\bINR\b|lakh|\bLPA\b", pay)))
+    return TABS["indian" if indian else "global"]
+
+
 COLUMNS = ["Found", "Age", "India Eligible", "Job Link", "Company", "Role", "Employment Type", "Pay", "Red Flags", "Green Flags", "Notes"]
 HOURS = re.compile(r"time ?zone|\b(US|UK|EU|European|American|Pacific|Eastern|evening|night|working) (time|hours|shift)|overlap|\bP[SD]?T\b|\bE[SD]T\b|\bCET\b|\d ?(am|pm)\b", re.I)
 # Fully remote means anywhere in the country. An ad that makes you live in a named city is not remote, so it stays off the sheet.
@@ -151,7 +172,7 @@ def bare_years(text):
 
 
 def check_row(row):
-    """Every reason a row may not go on Sheet2 as written. An empty list means it is fine."""
+    """Every reason a row may not go on the sheet as written. An empty list means it is fine."""
     bad = []
     if len(row) != len(COLUMNS):
         return [f"needs {len(COLUMNS)} cells, has {len(row)}"]
