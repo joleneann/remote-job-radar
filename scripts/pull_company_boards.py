@@ -173,7 +173,7 @@ def workable(q):
             if wanted(j["title"]):
                 c = j.get("company") or {}
                 out.append(row("workable", c.get("title", ""), c.get("title"), j["title"], " / ".join(j.get("locations") or [str(j.get("location") or "")]),
-                               j.get("url") or "", j.get("created"), " ".join(str(j.get(k) or "") for k in ("description", "requirementsSection", "benefitsSection"))))
+                               j.get("url") or "", j.get("created"), " ".join(str(j.get(k) or "") for k in ("description", "requirementsSection", "benefitsSection")), team=j.get("department") or ""))
         token = d.get("nextPageToken")
         if not token:
             break

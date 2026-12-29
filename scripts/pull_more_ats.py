@@ -12,7 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import config
 import pull_company_boards as pcb
-from pull_company_boards import BASE, RAW, get, row, wanted
+from pull_company_boards import BASE, RAW, get, place_team, row, wanted
 
 UA = {"User-Agent": "Mozilla/5.0 (remote-job-radar)", "Accept-Encoding": "gzip"}
 WORKERS = {"bamboohr": 20, "join": 4}
@@ -54,7 +54,7 @@ def bamboohr(s):
         f = get(f"https://{s}.bamboohr.com/careers/{j['id']}/detail", tries=2)
         o = ((f or {}).get("result") or {}).get("jobOpening") or {} if isinstance(f, dict) else {}
         out.append(row("bamboohr", s, s, j["jobOpeningName"], place("Remote", where), f"https://{s}.bamboohr.com/careers/{j['id']}",
-                       o.get("datePosted"), o.get("description"), o.get("compensation") or ""))
+                       o.get("datePosted"), o.get("description"), o.get("compensation") or "", place_team(j.get("departmentLabel"))))
     return out
 
 
@@ -90,7 +90,8 @@ def recruitee(s):
         p = j.get("salary") or {}
         out.append(row("recruitee", s, j.get("company_name"), j["title"], place("Remote", j.get("location"), j.get("country")), j.get("careers_url"),
                        j.get("published_at") or j.get("created_at"), (j.get("description") or "") + " " + (j.get("requirements") or ""),
-                       f"{p.get('currency')} {p.get('min')}-{p.get('max')} {p.get('period')}" if p.get("max") else ""))
+                       f"{p.get('currency')} {p.get('min')}-{p.get('max')} {p.get('period')}" if p.get("max") else "",
+                       place_team(j.get("department"), (j.get("category_code") or "").replace("_", " "))))
     return out
 
 
@@ -109,7 +110,7 @@ def teamtailor(host):
             day = ""
         cc = re.findall(r"<tt:country>(.*?)</tt:country>", it)
         out.append(row("teamtailor", host, config.plain_text((re.search(r"<title>(.*?)</title>", t) or ["", host])[1]), g("title"),
-                       place("Remote", ", ".join(dict.fromkeys(cc))), g("link"), day, g("description")))
+                       place("Remote", ", ".join(dict.fromkeys(cc))), g("link"), day, g("description"), team=place_team(g("tt:department"), g("tt:role"))))
     return out
 
 
@@ -125,7 +126,7 @@ def breezy(s):
         t = raw_get(j["url"]) or ""
         out.append(row("breezy", s, (j.get("company") or {}).get("name"), j["name"],
                        place("Remote", loc.get("name"), (loc.get("country") or {}).get("name"), "Worldwide" if "no location restrictions" in str((loc.get("remote_details") or {}).get("label")).lower() else ""), j["url"],
-                       j.get("published_date"), re.sub(r"<(script|style)\b.*?</\1>", " ", t, flags=re.S), j.get("salary") or ""))
+                       j.get("published_date"), re.sub(r"<(script|style)\b.*?</\1>", " ", t, flags=re.S), j.get("salary") or "", place_team(j.get("department") if isinstance(j.get("department"), str) else "")))
     return out
 
 
@@ -139,7 +140,7 @@ def personio(host):
         body = " ".join((x.findtext("name") or "") + " " + (x.findtext("value") or "") for x in p.findall("jobDescriptions/jobDescription"))
         if wanted(name) and (re.search("remote", office + name, re.I) or re.search(r"(fully|100 ?%) remote|remote.first|work from anywhere", body, re.I)):
             out.append(row("personio", host, p.findtext("subcompany") or host.split(".")[0], name, place("Remote" if "remote" in office.lower() else "", office),
-                           f"https://{host}/job/{p.findtext('id')}", p.findtext("createdAt"), body))
+                           f"https://{host}/job/{p.findtext('id')}", p.findtext("createdAt"), body, team=place_team(p.findtext("department"), p.findtext("recruitingCategory"))))
     return out
 
 
@@ -153,7 +154,7 @@ def pinpoint(s):
         if wanted(j.get("title") or "") and "remote" in str(j.get("workplace_type") or loc.get("name")).lower():
             out.append(row("pinpoint", s, s, j["title"], place("Remote", loc.get("name"), loc.get("city")), j.get("url"), j.get("published_at") or "",
                            " ".join(str(j.get(k) or "") for k in ("description", "key_responsibilities", "skills_knowledge_expertise", "benefits")),
-                           j.get("compensation") or ""))
+                           j.get("compensation") or "", place_team(((j.get("job") or {}).get("department") or {}).get("name"))))
     return out
 
 
@@ -170,7 +171,8 @@ def smartrecruiters(s):
             f = get(f"https://api.smartrecruiters.com/v1/companies/{s}/postings/{j['id']}", tries=3)
             sec = ((f.get("jobAd") or {}).get("sections") or {}) if isinstance(f, dict) else {}
             out.append(row("smartrecruiters", s, (j.get("company") or {}).get("name"), j["name"], place("Remote", loc.get("fullLocation") or loc.get("city"), "country " + (loc.get("country") or "").upper()),
-                           f"https://jobs.smartrecruiters.com/{s}/{j['id']}", j.get("releasedDate"), " ".join((x or {}).get("text") or "" for x in sec.values() if isinstance(x, dict))))
+                           f"https://jobs.smartrecruiters.com/{s}/{j['id']}", j.get("releasedDate"), " ".join((x or {}).get("text") or "" for x in sec.values() if isinstance(x, dict)),
+                           team=place_team((j.get("department") or {}).get("label"), (j.get("function") or {}).get("label"))))
         off += 100
         if off >= (d.get("totalFound") or 0):
             break
