@@ -107,7 +107,7 @@ UNSURE = re.compile(r"no country|not found|may be|unclear|could not|unchecked|no
 
 # "Wants 6 to 10 years" says nothing: the note must say years of what ("Wants 6 to 10 years of product management experience").
 BARE_YEARS = re.compile(r"\byears?\b(?!\s+(?:of\s+(?!experience)|(?:running|leading|owning|managing|selling|signing|building|marketing|doing|as|in)\s+\w))", re.I)
-LATER_YEARS = re.compile(r"\byears?\b", re.I)
+LATER_YEARS = re.compile(r"(?<!\ba )(?<!\bper )(?<!\bthe )\byears?\b", re.I)  # not "$1M a year" or "40% of the year"
 # When the ad does not name the employer, Company is exactly NA. No recruiter's name, no "client", no description.
 NO_EMPLOYER = re.compile(r"\bclient\b|not named|not given|unnamed|undisclosed|confidential|hidden company|\bjobgether\b|\b(company|firm|brand|agency|platform|startup) \(", re.I)
 
