@@ -47,6 +47,11 @@ if run("judge.py"):
 seen = set(open(SEEN, encoding="utf-8").read().split("\n")) if os.path.exists(SEEN) else set()
 rows = [r for r in map(json.loads, open(os.path.join(RAW, "judged.jsonl"), encoding="utf-8"))
         if full or r["url"] not in seen]          # every group: a script's guess about place never hides an ad
+old = [r for r in rows if rules.too_old(r.get("posted"))]
+if old:
+    json.dump([[r["company"], r["title"], r["posted"], r["url"]] for r in old], open(os.path.join(RAW, "too-old.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=0)
+    rows = [r for r in rows if not rules.too_old(r.get("posted"))]
+print(f"{len(old)} jobs posted more than {rules.MAX_AGE_DAYS} days ago left out (raw/too-old.json)")
 # jobs that state pay under the floor are out; an ad that mentions contract or part-time work is kept to be read, unless its hourly rate is under
 full_time = lambda r: not r.get("contract") and not rules.NOT_FULL_TIME.search(f"{r['title']} {r.get('text') or ''}")
 low = [r for r in rows if rules.below_floor(r.get("pay")) and (full_time(r) or re.search(r"(per|an|a|/) ?(hour|hr)\b", r["pay"], re.I))]

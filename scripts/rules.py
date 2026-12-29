@@ -1,10 +1,11 @@
 """The job search rules, settled 29 December 2026. This file is what the scripts obey; change a rule here and nowhere else.
 
-A script may turn away two things only: a title that is plainly another profession (OTHER_WORK), and a job whose
-stated pay is below the floor (FLOOR_INR) at full-time hours. Place, level, age and working hours never drop an ad, and an ad that states no pay
+A script may turn away three things only: a title that is plainly another profession (OTHER_WORK), an ad posted more than
+MAX_AGE_DAYS ago, and a job whose
+stated pay is below the floor (FLOOR_INR) at full-time hours. Place, level and working hours never drop an ad, and an ad that states no pay
 is kept. Everything else is read in full before it is kept or left off.
 """
-import re
+import datetime, re
 
 DAILY_HOURS = 48                    # a daily run reads ads posted in the last 48 hours, or since the last run if that was longer ago
 LINKEDIN_POSTS = ["GTM Engineer", "Growth Product", "Head of Growth", "Head of Marketing", "Product Marketing"]     # weekly, "hiring" + each
@@ -92,6 +93,21 @@ def rupees_a_year(pay):
     return top * times * IN_RUPEES[money]
 
 
+# Hard rule, 29 December 2026: an ad posted more than 90 days ago is out. An ad with no date is kept.
+MAX_AGE_DAYS = 90
+
+
+def too_old(posted):
+    """True when the posting date (2026-12-29, or a sheet formula with DATE(2026,12,29)) is more than MAX_AGE_DAYS ago."""
+    day = re.search(r"(20\d\d)[-,/](\d{1,2})[-,/](\d{1,2})", str(posted or ""))
+    if not day:
+        return False
+    try:
+        return (datetime.date.today() - datetime.date(*map(int, day.groups()))).days > MAX_AGE_DAYS
+    except ValueError:
+        return False
+
+
 def full_time_share(employment_type):
     """The part of a 40-hour week the job takes. Part-time with no hours given counts as 20 hours; the low end of a range is used."""
     kind = employment_type or ""
@@ -142,6 +158,7 @@ def check_row(row):
     if not re.fullmatch(r"\d{1,2}(st|nd|rd|th) [A-Z][a-z]{2}", r["Found"]): bad.append("Found must look like 29th Dec")
     d = r["Age"]                 # a number that counts itself up, or NA. No words.
     if not (d == "NA" or re.fullmatch(r"=TODAY\(\)-DATE\(\d{4},\d{1,2},\d{1,2}\)", d)): bad.append("Age must be =TODAY()-DATE(y,m,d) or NA")
+    if too_old(d): bad.append(f"posted more than {MAX_AGE_DAYS} days ago")
     if r["India Eligible"] not in ("Yes", "Unclear"): bad.append("India Eligible must be Yes or Unclear")
     if not r["Job Link"].startswith("http") or any(x in r["Job Link"].lower() for x in NEVER_USE): bad.append("bad Job Link")
     if re.search(r"\d", r["Pay"]) and not re.search(r"\b(per|an?) (hour|day|week|month|year|project)|\bLPA\b", r["Pay"]): bad.append("Pay must say per hour, week, month or year")

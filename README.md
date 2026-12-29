@@ -1,6 +1,6 @@
 Finds every open remote job that could suit you, from job boards, contractor sites and employers' own pages, and leaves the choosing to you. It ships set up for growth, go-to-market, marketing and product work from India; change that in two files.
 
-**It never drops a job for its place, level or age.** Filters on those threw away good jobs, so they were removed. A script turns away only titles that are plainly another profession (nurse, driver, backend developer), beginner posts, and jobs that state pay below your floor at full-time hours (`FLOOR_INR` in `scripts/rules.py`). Ads that state no pay are kept. Everything turned away is saved so you can check it.
+**It never drops a job for its place or level.** Filters on those threw away good jobs, so they were removed. A script turns away only titles that are plainly another profession (nurse, driver, backend developer), beginner posts, ads posted more than 90 days ago (`MAX_AGE_DAYS`), and jobs that state pay below your floor at full-time hours (`FLOOR_INR` in `scripts/rules.py`). Ads that state no pay are kept. Everything turned away is saved so you can check it.
 
 ## Setup
 
@@ -49,7 +49,7 @@ Each ad also carries a note: *open* (names your region or worldwide), *check* (m
 | `check_form.py "company~title"` | Shows an ad's place, pay and work-permit lines, and any work-permit question on its Greenhouse form. |
 | `job_page.py`, `fill_text.py` | Fetch the full ad when a source gives only a title. |
 
-`rules.check_row()` tests a row before it goes on a tracking sheet: eligibility is Yes or Unclear, age is a number or NA, pay names its period, working hours are never a red flag, and anything uncertain goes under Notes.
+`rules.check_row()` tests a row before it goes on a tracking sheet: eligibility is Yes or Unclear, age is a number up to 90 or NA, pay names its period, working hours are never a red flag, and anything uncertain goes under Notes.
 
 ## Sources
 
