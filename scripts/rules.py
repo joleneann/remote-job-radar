@@ -55,6 +55,17 @@ def turn(department, title=""):
                 return n
     return len(FIRST)
 
+# The Location label on the ad ("Remote (Global)", "Worldwide", "Anywhere", "India (Remote)", "Remote - APAC").
+# Every job system has a location field; ads with one of these labels are read first. Never used to drop a job.
+OPEN_PLACE = re.compile(r"\bglobal|world ?-?wide|anywhere|everywhere|any location|international|\bindia\b|country IN\b|\bapac\b|\basia\b|bengaluru|bangalore|mumbai|\bdelhi\b|\bpune\b|hyderabad|gurugram|gurgaon|noida|chennai", re.I)
+ONE_COUNTRY = re.compile(r"anywhere,? (?:in )?(?:the )?(?:us\b|usa|u\.s|united|canada|qu[eé]bec|france|belgium|europe|emea|latam|latin|uk\b|nigeria|south in)|anywhere - (?:us|remote us)|anywhere \((?:us|usa|open)", re.I)
+
+
+def open_place(location):
+    """True when the ad's own location label is worldwide, India or Asia-Pacific."""
+    return bool(OPEN_PLACE.search(location or "")) and not ONE_COUNTRY.search(location or "")
+
+
 
 COLUMNS = ["Found", "Age", "India Eligible", "Job Link", "Company", "Role", "Employment Type", "Pay", "Red Flags", "Green Flags", "Notes"]
 HOURS = re.compile(r"time ?zone|\b(US|UK|EU|European|American|Pacific|Eastern|evening|night|working) (time|hours|shift)|overlap|\bP[SD]?T\b|\bE[SD]T\b|\bCET\b|\d ?(am|pm)\b", re.I)

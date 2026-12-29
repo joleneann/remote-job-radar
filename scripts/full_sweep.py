@@ -54,6 +54,6 @@ if rows:
         w = csv.DictWriter(f, keys, extrasaction="ignore")
         if f.tell() == 0:
             w.writeheader()
-        w.writerows(sorted(rows, key=lambda r: (rules.turn(r.get("team"), r["title"]), not r.get("contract"), r["group"] != "open", r["company"].lower())))
+        w.writerows(sorted(rows, key=lambda r: (not rules.open_place(r.get("location")), rules.turn(r.get("team"), r["title"]), not r.get("contract"), r["group"] != "open", r["company"].lower())))
     open(SEEN, "a", encoding="utf-8").write("".join(r["url"] + "\n" for r in rows))
 print(f"{len(rows)} new roles to read" + (f" -> {out}" if rows else "") + (f"; {failed} step(s) failed" if failed else ""))

@@ -31,7 +31,9 @@ Jobs land in `new-roles-<date>.csv`. Results stay on your computer and are not c
 
 ## The order you read in
 
-Employers file each job under a department. Growth departments come first in the csv, then marketing, then product and customer teams, then everything else. Nothing is left out, because good jobs hide in odd places: a GTM engineering job can sit under Monetization.
+The location label comes first. Nearly every job system has one, and ads marked "Remote (Global)", "Worldwide", "Anywhere", India or Asia-Pacific go to the top (`open_place` in `rules.py`). It only changes the order; it never drops a job, because many open ads carry no label.
+
+Inside that, employers file each job under a department. Growth departments come first in the csv, then marketing, then product and customer teams, then everything else. Nothing is left out, because good jobs hide in odd places: a GTM engineering job can sit under Monetization.
 
 Each ad also carries a note: *open* (names your region or worldwide), *check* (mixed signals), *unstated* (no place given), *elsewhere* (seems tied to another place) or *office*. These are notes, not decisions.
 
