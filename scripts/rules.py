@@ -105,6 +105,22 @@ HOURS = re.compile(r"time ?zone|\b(US|UK|EU|European|American|Pacific|Eastern|ev
 UNSURE = re.compile(r"no country|not found|may be|unclear|could not|unchecked|not clear|no word on", re.I)
 
 
+# "Wants 6 to 10 years" says nothing: the note must say years of what ("Wants 6 to 10 years of product management experience").
+BARE_YEARS = re.compile(r"\byears?\b(?!\s+(?:of\s+(?!experience)|(?:running|leading|owning|managing|selling|signing|building|marketing|doing|as|in)\s+\w))", re.I)
+LATER_YEARS = re.compile(r"\byears?\b", re.I)
+# When the ad does not name the employer, Company is exactly NA. No recruiter's name, no "client", no description.
+NO_EMPLOYER = re.compile(r"\bclient\b|not named|not given|unnamed|undisclosed|confidential|hidden company|\bjobgether\b|\b(company|firm|brand|agency|platform|startup) \(", re.I)
+
+
+def bare_years(text):
+    """The first part of a note that gives years without saying years of what, or None."""
+    for part in re.split(r";", text or ""):
+        first = LATER_YEARS.search(part)
+        if first and re.search(r"\d", part[:first.start()]) and BARE_YEARS.match(part, first.start()):
+            return part.strip()
+    return None
+
+
 def check_row(row):
     """Every reason a row may not go on Sheet2 as written. An empty list means it is fine."""
     bad = []
@@ -119,6 +135,8 @@ def check_row(row):
     if not r["Job Link"].startswith("http") or any(x in r["Job Link"].lower() for x in NEVER_USE): bad.append("bad Job Link")
     if re.search(r"\d", r["Pay"]) and not re.search(r"\b(per|an?) (hour|day|week|month|year|project)|\bLPA\b", r["Pay"]): bad.append("Pay must say per hour, week, month or year")
     if below_floor(r["Pay"], r["Employment Type"]): bad.append("full-time pay is below 20 lakh a year")
+    if bare_years(r["Red Flags"]): bad.append(f"say years of what: {bare_years(r['Red Flags'])}")
+    if NO_EMPLOYER.search(r["Company"]): bad.append("the ad does not name the employer, so Company must be NA")
     if HOURS.search(r["Red Flags"]): bad.append("working hours are never a red flag")
     if UNSURE.search(r["Red Flags"]): bad.append("doubts go under Notes, not Red Flags")
     if r["India Eligible"] == "Unclear" and r["Notes"] == "None": bad.append("Unclear needs its reason under Notes")
