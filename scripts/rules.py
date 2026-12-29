@@ -132,6 +132,7 @@ def below_floor(pay, employment_type=""):
 # add it here if it is Indian, and use the Global tab when it cannot be found.
 TABS = {"global": "Global Companies", "indian": "Indian Companies"}
 INDIAN_COMPANIES = set("""
+CA Monk; CallHippo; Darkrange; R3 Consultant; Shivaro New York;
 Adalat AI; Affclix; Agnost AI; Akomi; Aziro Technologies; Blazly; Bureau; Cenara; Climate Collective Foundation; CloudKeeper; Crea8; Deft; DNA Growth;
 Eloelo; Emitrr; FovndX; FyerX Global; Gravity; Hirezy.ai; IndieFolio Network; INSIDEA; iProfit; ITC; KOLPlanet; Lab0; Loop Subscriptions; Magi;
 Magure; misspoppins; Monk Commerce; NestifyTech Solutions; NOCT; Pepagora; Phinite AI; Realfast; Refold AI; SigNoz; SocylBuzz; Solo Network;

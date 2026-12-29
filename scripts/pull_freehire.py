@@ -12,19 +12,19 @@ from concurrent.futures import ThreadPoolExecutor
 import rules
 from pull_company_boards import RAW, row
 
-API = "https://freehire.me/api/v1/jobs/search?"
+API = "https://freehire.me/api/v1/"
 UA = {"User-Agent": "remote-job-radar/1.0"}
 STAMP = os.path.join(RAW, "last-freehire-run.txt")
 LAST, TURN, failed, short = [0.0], threading.Lock(), [], []
 
 
-def get(**q):
+def get(where="agent/jobs/search", **q):                     # the ordinary search cuts every ad at 1,000 characters; this one gives it whole
     for n in range(4):
-        with TURN:                                            # their limit for paging is 2 requests a second
-            time.sleep(max(0, LAST[0] + 0.55 - time.time()))
+        with TURN:                                            # their limits: 2 requests a second with an offset, 5 without
+            time.sleep(max(0, LAST[0] + (0.55 if "offset" in q else 0.25) - time.time()))
             LAST[0] = time.time()
         try:
-            with urllib.request.urlopen(urllib.request.Request(API + urllib.parse.urlencode(q), headers=UA), timeout=30) as r:
+            with urllib.request.urlopen(urllib.request.Request(API + where + "?" + urllib.parse.urlencode(q), headers=UA), timeout=40) as r:
                 return json.load(r)
         except urllib.error.HTTPError as e:
             time.sleep(min(60, int(e.headers.get("Retry-After") or 5 * (n + 1))))
@@ -34,19 +34,60 @@ def get(**q):
     return {"data": [], "meta": {}}
 
 
-def pages(name, **q):
-    """Read every page. The site stops at 10,000 ads a search, so a bigger one is read from both ends."""
-    ask = lambda a: get(limit=100, offset=a[1], sort="created_at", order=a[0], **q)
-    d = ask(("desc", 0))
-    total, out = d["meta"].get("total") or 0, list(d["data"])
-    todo = [("desc", o) for o in range(100, min(total, 10000), 100)] + [("asc", o) for o in range(0, min(max(total - 10000, 0), 10000), 100)]
-    with ThreadPoolExecutor(6) as ex:
-        for x in ex.map(ask, todo):
-            out += x["data"]
-    if total > 20000:
-        short.append(f"{name}: {total - 20000} of {total} out of reach")
-    print(f"{name}: {len(out)} of {total}", flush=True)
+def counts(facet, **q):
+    """How many ads each value of a filter holds, for example each source."""
+    d = get("jobs/facets", **q).get("data") or {}
+    return (d.get("facets") or {}).get(facet) or {} if isinstance(d, dict) else {}
+
+
+def read(want, **q):
+    """Every ad in one search, counted once. The site's pages are not in a fixed order: some ads come up twice and others never, so
+    a search of more than one page is read again in another order until a reading brings almost nothing new."""
+    got = {}
+    for sort, order in (("created_at", "desc"), ("created_at", "asc"), ("posted_at", "desc"), ("posted_at", "asc")):
+        before = len(got)
+        ask = lambda o: get(limit=100, sort=sort, order=order, description_format="text", **({"offset": o} if o else {}), **q)
+        with ThreadPoolExecutor(4) as ex:
+            for d in ex.map(ask, range(0, min(want, 10000), 100)):
+                got.update((j["public_slug"], j) for j in d["data"])
+        if want <= 100 or len(got) >= want or (before and len(got) - before <= max(1, want * 0.005)):
+            break
+    return got
+
+
+def slices(total, q, by=("source", "seniority", "is_tech")):
+    """Cut a search into parts small enough to read whole: small values of a filter share a part, big ones are cut again by the next filter."""
+    if total <= 100 or not by:
+        return [(total, q)]
+    values, out, pack, size = counts(by[0], **q), [], [], 0
+    for v, n in sorted(values.items(), key=lambda x: x[1]):
+        if n > 100:
+            out += slices(n, {**q, by[0]: v}, by[1:])
+            continue
+        if pack and size + n > 100:
+            out.append((size, {**q, by[0]: ",".join(pack)}))
+            pack, size = [], 0
+        pack.append(v)
+        size += n
+    if pack:
+        out.append((size, {**q, by[0]: ",".join(pack)}))
+    rest = total - sum(values.values())                      # ads that carry no value for this filter
+    if rest > 0:
+        out += slices(rest, {**q, by[0] + "_exclude": ",".join(values)} if values else q, by[1:])
     return out
+
+
+def pages(name, **q):
+    """One search, read in small parts, with a count of the different ads found."""
+    total, got = get(limit=1, **q)["meta"].get("total") or 0, {}
+    with ThreadPoolExecutor(6) as ex:
+        for x in ex.map(lambda part: read(part[0], **part[1]), slices(total, q) if total else []):
+            got.update(x)
+    lost = total - len(got)
+    if lost > max(5, total * 0.01):
+        short.append(f"{name}: {lost} of {total} not found")
+    print(f"{name}: {len(got)} different ads of {total}", flush=True)
+    return list(got.values())
 
 
 def pay(e):
@@ -70,7 +111,8 @@ def main(mode):
     if mode == "daily":
         last = float(open(STAMP).read()) if os.path.exists(STAMP) else 0
         gap = (time.time() - last) / 3600 if last else 0
-        new = dict(posted_within_days=max(rules.DAILY_HOURS // 24, math.ceil(gap / 24) + 1 if gap > rules.DAILY_HOURS else 0))
+        new = dict(open_within_days=      # first seen by the site in this window; its other date filter skips ads that state no date
+                   max(rules.DAILY_HOURS // 24, math.ceil(gap / 24) + 1 if gap > rules.DAILY_HOURS else 0))
     began, rows, other = time.time(), {}, {}
     for name, q in searches(new):
         for j in pages(name, **q):
