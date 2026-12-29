@@ -7,7 +7,6 @@ import config
 from pull_company_boards import BASE, RAW, wanted
 
 csv.field_size_limit(10 ** 8)
-FX = {"USD": 1, "$": 1, "EUR": 1.1, "€": 1.1, "GBP": 1.27, "£": 1.27, "CAD": .73, "AUD": .66, "CHF": 1.12, "SGD": .75, "INR": .012, "₹": .012}
 OPEN_LOC = re.compile(r"\b(india|apac|asia|asia.pacific|worldwide|world|anywhere|global|globally|international|bangalore|bengaluru|mumbai|delhi|pune|hyderabad|gurgaon|gurugram|noida|chennai)\b", re.I)
 INDIA = re.compile(r"\b(india|bangalore|bengaluru|mumbai|delhi|pune|hyderabad|gurgaon|gurugram|noida|chennai|apac|asia)\b", re.I)
 OPEN_TXT = re.compile(r"anywhere in the world|from anywhere|work(ing)? anywhere|worldwide|any country|any time ?zone|globally distributed|global(ly)? remote|remote.{0,12}global|"
@@ -21,22 +20,6 @@ LOCK = re.compile(r"(must|should|need to|required to|have to|currently) (be )?(c
                   r"|remote[ ,(\-–:]+(with)?(in|from|across)? ?(the )?(anywhere in )?(the )?(" + _b + r")(?![a-z])(?!.{0,12}(time|hours))"
                   r"|(anywhere|candidates|applicants|based|located|hire|hiring) (with)?(in|from|across) (the |continental |contiguous )*(" + _b + r")(?![a-z])(?!.{0,12}(time|hours))"
                   r"|(?<![a-z])(" + _b + r")( residents| candidates| applicants)? only(?![a-z])|(?<![a-z])(us|u\.s\.|uk|eu|europe|canada)[- ]based (candidates|applicants|role|position|remote)", re.I)
-
-
-def usd(pay):
-    best = 0
-    for cur, rate in FX.items():
-        if cur in (pay or ""):
-            for n, k in re.findall(r"(\d[\d,.]*)\s?([kK]?)", pay):
-                try:
-                    v = float(n.replace(",", "").rstrip(".")) * (1000 if k else 1)
-                except ValueError:
-                    continue
-                if re.search("hour", pay, re.I) and v < 1000: v *= 2000
-                elif re.search("month", pay, re.I) and v < 60000: v *= 12
-                if v >= 5000: best = max(best, v * rate)
-            break
-    return round(best)
 
 
 def load():

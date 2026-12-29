@@ -46,14 +46,14 @@ if run("judge.py"):
 
 seen = set(open(SEEN, encoding="utf-8").read().split("\n")) if os.path.exists(SEEN) else set()
 rows = [r for r in map(json.loads, open(os.path.join(RAW, "judged.jsonl"), encoding="utf-8"))
-        if r["url"] not in seen]          # every group: a script's guess about place never hides an ad
+        if full or r["url"] not in seen]          # every group: a script's guess about place never hides an ad
 out = os.path.join(BASE, f"new-roles-{time.strftime('%Y-%m-%d')}.csv")
 if rows:
-    keys = ["contract", "group", "company", "title", "location", "pay", "posted", "source", "url"]
+    keys = ["contract", "group", "company", "team", "title", "location", "pay", "posted", "source", "url"]
     with open(out, "a" if os.path.exists(out) else "w", newline="", encoding="utf-8-sig") as f:
         w = csv.DictWriter(f, keys, extrasaction="ignore")
         if f.tell() == 0:
             w.writeheader()
-        w.writerows(sorted(rows, key=lambda r: (not r.get("contract"), r["group"] != "open", r["company"].lower())))
+        w.writerows(sorted(rows, key=lambda r: (rules.turn(r.get("team"), r["title"]), not r.get("contract"), r["group"] != "open", r["company"].lower())))
     open(SEEN, "a", encoding="utf-8").write("".join(r["url"] + "\n" for r in rows))
 print(f"{len(rows)} new roles to read" + (f" -> {out}" if rows else "") + (f"; {failed} step(s) failed" if failed else ""))

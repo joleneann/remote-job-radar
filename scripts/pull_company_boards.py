@@ -18,9 +18,6 @@ BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW = os.path.join(BASE, "raw")
 UA = {"User-Agent": "Mozilla/5.0 (remote-job-radar)", "Accept-Encoding": "gzip"}
 OFFICE = re.compile(r"hybrid|on-?site|in[- ]office", re.I)
-WIDE = re.compile(r"customer (success|experience|marketing|education)|partnerships?|partner marketing|\bplg\b|product.led|"
-                  r"content (lead|director|strategy|marketing)|head of content|(commercial|business) operations", re.I)
-SENIOR = re.compile(r"\b(head|director|vp|vice president|lead|principal|chief|senior|sr|manager)\b", re.I)
 
 
 # an ad filed under an office city stays if its own words say it can be done from anywhere
@@ -91,9 +88,13 @@ def slugs(kind):
     return sorted({s.lower() if kind != "ashby" else s for s in out if s not in ("embed", "jobs")})
 
 
-def row(kind, slug, company, title, loc, url, posted, text, pay=""):
+def row(kind, slug, company, title, loc, url, posted, text, pay="", team=""):
     return dict(source=kind, slug=slug, company=company or slug, title=title.strip(), location=loc, url=url,
-                posted=(posted or "")[:10], pay=pay, text=config.plain_text(text))
+                posted=(posted or "")[:10], pay=pay, team=team, text=config.plain_text(text))
+
+
+def place_team(*names):
+    return " / ".join(dict.fromkeys(n.strip() for n in names if n and n.strip()))
 
 
 def greenhouse(s):
@@ -112,14 +113,10 @@ def greenhouse(s):
         if not re.search(r"anywhere|global|worldwide|distributed|home", f"{loc} {j['title']} {meta}", re.I) \
                 and not rules.SAYS_REMOTE.search(f"{loc} {j['title']} {meta} {config.plain_text(j.get('content') or '')}"):
             continue
-        f = get(f"https://boards-api.greenhouse.io/v1/boards/{s}/jobs/{j['id']}?pay_transparency=true")
-        if not isinstance(f, dict):
-            continue
-        pay = "; ".join(f"{p.get('currency_type')} {(p.get('min_cents') or 0)//100}-{(p.get('max_cents') or 0)//100}"
-                        for p in f.get("pay_input_ranges") or [])
-        offices = " / ".join(o.get("name") or "" for o in f.get("offices") or [])
+        offices = " / ".join(o.get("name") or "" for o in j.get("offices") or [])
+        team = " / ".join(o.get("name") or "" for o in j.get("departments") or [])
         out.append(row("greenhouse", s, j.get("company_name"), j["title"], f"{loc} [{offices}]" if offices else loc,
-                       j["absolute_url"], j.get("first_published") or j.get("updated_at"), f.get("content"), pay))
+                       j["absolute_url"], j.get("first_published") or j.get("updated_at"), j.get("content"), team=team))
     return out
 
 
@@ -140,7 +137,7 @@ def lever(s):
         out.append(row("lever", s, s, j["text"], " / ".join(dict.fromkeys(filter(None, [c.get("location")] + (c.get("allLocations") or [])
                        + [j.get("workplaceType"), "country " + j["country"] if j.get("country") else ""]))), j["hostedUrl"],
                        time.strftime("%Y-%m-%d", time.gmtime((j.get("createdAt") or 0) / 1000)), text,
-                       f"{sr.get('currency')} {sr.get('min')}-{sr.get('max')} {sr.get('interval') or ''}" if sr else ""))
+                       f"{sr.get('currency')} {sr.get('min')}-{sr.get('max')} {sr.get('interval') or ''}" if sr else "", place_team(c.get("department"), c.get("team"))))
     return out
 
 
@@ -161,7 +158,7 @@ def ashby(s):
         locs = [j.get("location")] + [x.get("location") for x in j.get("secondaryLocations") or []]
         out.append(row("ashby", s, s, j["title"], " / ".join(dict.fromkeys(filter(None, locs))) + (f" [country {c}]" if c else ""),
                        j["jobUrl"], j.get("publishedAt"), j.get("descriptionHtml") or j.get("descriptionPlain"),
-                       (j.get("compensation") or {}).get("compensationTierSummary") or ""))
+                       (j.get("compensation") or {}).get("compensationTierSummary") or "", place_team(j.get("department"), j.get("team"))))
     return out
 
 

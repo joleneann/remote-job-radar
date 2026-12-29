@@ -41,6 +41,21 @@ def plainly_other_work(title):
     return bool(OTHER_WORK.search(title or "")) and not MY_WORK.search(title or "")
 
 
+# Employers file each job under a department. These are read first, in this order, but no department is ever left out:
+# Rwazi keeps its GTM engineering job under Monetization, and Atticus its head of growth product under Product.
+FIRST = [re.compile(p, re.I) for p in (r"\bgrowth\b", r"market(ing)?\b|\bgtm\b|go.to.market|brand|content|community|communications|creative",
+                                       r"product\b|partnership|customer success|\bsuccess\b|customer experience|revenue|monetization|commercial|business operations|strategy")]
+
+
+def turn(department, title=""):
+    """0 is read first. Growth departments, then marketing, then product and customer teams, then everything else."""
+    for text in (department or "", title or ""):
+        for n, p in enumerate(FIRST):
+            if p.search(text):
+                return n
+    return len(FIRST)
+
+
 COLUMNS = ["Found", "Age", "India Eligible", "Job Link", "Company", "Role", "Employment Type", "Pay", "Red Flags", "Green Flags", "Notes"]
 HOURS = re.compile(r"time ?zone|\b(US|UK|EU|European|American|Pacific|Eastern|evening|night|working) (time|hours|shift)|overlap|\bP[SD]?T\b|\bE[SD]T\b|\bCET\b|\d ?(am|pm)\b", re.I)
 UNSURE = re.compile(r"no country|not found|may be|unclear|could not|unchecked|not clear|no word on", re.I)

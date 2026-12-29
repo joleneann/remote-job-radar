@@ -1,7 +1,7 @@
-"""Search the Himalayas public jobs API for each title in config.py, limited to jobs that
-accept your country (config.HOME_COUNTRY_CODE) at your chosen seniority.
+"""Search the Himalayas public jobs API for each phrase in rules.py, at every level, among jobs that
+accept your country (config.HOME_COUNTRY_CODE) or anyone.
 
-One request per second, page-based search. Writes raw/himalayas-jobs.csv, one row per job.
+One request per second. Writes raw/himalayas-jobs.csv, one row per job.
 """
 import csv
 import json

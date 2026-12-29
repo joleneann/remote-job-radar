@@ -1,11 +1,8 @@
-"""Pull remote jobs from free job site feeds and keep those open where you live (config.py),
-at any age. Writes raw/boards-jobs.csv in the same columns as
-raw/himalayas-jobs.csv so companies_from_jobs.py can read both.
+"""Pull every remote job from free job site feeds, at any age. Writes raw/boards-jobs.csv.
 
 Sources (credit each site and link to its job page); sections are set in config.py:
   Real Work From Anywhere and We Work Remotely (RSS sections), Jobicy (industry and region),
-  Remote OK (tags), 4dayweek.io (categories, your country), Working Nomads and Remotive (no filter).
-  Titles are matched afterwards in companies_from_jobs.py.
+  Remote OK (tags), 4dayweek.io (categories, your country), Working Nomads and Remotive (everything).
 """
 import csv
 import email.utils
@@ -32,8 +29,6 @@ FIELDS = ["query", "title", "companyName", "companySlug", "employmentType", "sen
           "minSalary", "maxSalary", "currency", "salaryPeriod", "locationRestrictions",
           "parentCategories", "pubDate", "expiryDate", "applicationLink", "guid", "description"]
 
-OPEN_TO = config.OPEN_RE  # places that include you, set in config.py
-
 
 def fetch(url, name):
     path = os.path.join(RAW, name)
@@ -50,15 +45,6 @@ def fetch(url, name):
     open(path, "wb").write(data)
     time.sleep(1)
     return data.decode("utf-8", "replace")
-
-
-def where(text):
-    """'' = worldwide, 'not stated, check' = blank or bare 'Remote', a region that includes you,
-    or None = locked to somewhere else."""
-    label = config.where_label(text)
-    if label in ("", config.UNKNOWN_WHERE) or OPEN_TO.search(label):
-        return label
-    return None if config.BLOCKED_RE.search(label) else config.UNKNOWN_WHERE
 
 
 def slug(name):
@@ -162,5 +148,5 @@ with open(OUT, "w", newline="", encoding="utf-8") as f:
     w.writeheader()
     w.writerows(unique)
 from collections import Counter
-print(f"{len(unique)} jobs open to you -> {OUT}")
+print(f"{len(unique)} jobs -> {OUT}")
 print(Counter(r["query"] for r in unique))

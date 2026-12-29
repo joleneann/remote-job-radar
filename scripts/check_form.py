@@ -8,7 +8,7 @@ rows = [json.loads(l) for l in open(os.path.join(RAW, "judged.jsonl"), encoding=
 for a in sys.argv[1:]:
     c, t = a.lower().split("~")
     for r in rows:
-        if c in r["company"].lower() and t in r["title"].lower() and r["group"] in ("open", "check", "unstated"):
+        if c in r["company"].lower() and t in r["title"].lower():
             x, out, last = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", r["text"] or "")), [], -999
             for m in re.finditer(P, x):
                 if m.start() - last > 170:

@@ -8,7 +8,7 @@ for a in sys.argv[1:]:
     c,_,t=a.partition('~')
     n=0
     for r in R:
-        if c.lower() in r['company'].lower() and t.lower() in r['title'].lower() and r['group'] in('open','check','unstated'):
+        if c.lower() in r['company'].lower() and t.lower() in r['title'].lower():
             k=(r['company'].lower(),r['title'].lower())
             if k in seen: continue
             seen.add(k); n+=1
