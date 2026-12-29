@@ -41,6 +41,8 @@ def get(url, data=None, tries=6):
         try:
             h = dict(UA, **({"Content-Type": "application/json"} if data else {}))
             with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=h), timeout=25) as r:
+                if re.search(r"//www\.bamboohr\.com/|/login\.php", r.geturl()):       # BambooHR sends a closed board to its own home or login page
+                    return None
                 b = r.read()
                 return json.loads(gzip.decompress(b) if r.headers.get("Content-Encoding") == "gzip" else b)
         except urllib.error.HTTPError as e:
