@@ -8,10 +8,11 @@ written with its full text to raw/company-boards.jsonl.
 
 Usage: python scripts/pull_company_boards.py greenhouse|lever|ashby|workable|hn
 """
-import glob, gzip, html, json, os, re, sys, threading, time, urllib.error, urllib.parse, urllib.request
+import atexit, glob, gzip, html, json, os, re, sys, threading, time, urllib.error, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 import config
+import rules
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW = os.path.join(BASE, "raw")
@@ -22,6 +23,8 @@ WIDE = re.compile(r"customer (success|experience|marketing|education)|partnershi
 SENIOR = re.compile(r"\b(head|director|vp|vice president|lead|principal|chief|senior|sr|manager)\b", re.I)
 
 
+# an ad filed under an office city stays if its own words say it can be done from anywhere
+ANYWHERE = re.compile(r"(work|hire|hiring|live|based|remote|remotely) (from |in )?(anywhere|globally|worldwide)|anywhere in the world|any country|(fully|100%) remote", re.I)
 PAUSE = {}          # host -> time before which nobody asks again
 RATE = {"boards-api.greenhouse.io": 0.12}   # seconds between requests to a host, across all threads
 NEXT, LOCK = {}, threading.Lock()
@@ -55,12 +58,26 @@ def get(url, data=None, tries=6):
     return "failed"
 
 
+REJECTED = {}       # every title turned away, with a count, saved at the end so the rules can be checked
+
+
 def wanted(title):
-    if config.title_dropped(title):
-        return False
-    if re.search(r"product (manager|lead|owner)|group product", title, re.I):
-        return bool(config.PRODUCT_TITLE_OK_RE.search(title))
-    return bool(config.TITLE_KEEP_RE.search(title)) or bool(WIDE.search(title) and SENIOR.search(title))
+    ok = _wanted(title)
+    if not ok:
+        REJECTED[title.strip()] = REJECTED.get(title.strip(), 0) + 1
+    return ok
+
+
+@atexit.register
+def save_rejected():
+    if REJECTED:
+        name = "-".join(os.path.basename(a).replace(".py", "") for a in sys.argv[:2] if a)
+        with open(os.path.join(RAW, f"rejected-{name}.json"), "w", encoding="utf-8") as f:
+            json.dump(REJECTED, f, ensure_ascii=False)
+
+
+def _wanted(title):
+    return bool(title and title.strip()) and not rules.plainly_other_work(title)
 
 
 def slugs(kind):
@@ -80,7 +97,7 @@ def row(kind, slug, company, title, loc, url, posted, text, pay=""):
 
 
 def greenhouse(s):
-    d = get(f"https://boards-api.greenhouse.io/v1/boards/{s}/jobs")
+    d = get(f"https://boards-api.greenhouse.io/v1/boards/{s}/jobs?content=true")
     if not isinstance(d, dict):
         return d
     out = []
@@ -91,9 +108,9 @@ def greenhouse(s):
         meta = " ".join(str(m.get("value")) for m in j.get("metadata") or [] if m.get("value"))
         if OFFICE.search(loc) and "remote" not in loc.lower():
             continue
-        # a plain office city with no remote signal in location, title or metadata is an office job
-        if not re.search(r"remote|anywhere|global|worldwide|distributed|india|apac|asia|home", f"{loc} {j['title']} {meta}", re.I) \
-                and config.BLOCKED_RE.search(loc):
+        # an office job: remote work is not mentioned anywhere, in the place, the title, the tags or the ad itself
+        if not re.search(r"anywhere|global|worldwide|distributed|home", f"{loc} {j['title']} {meta}", re.I) \
+                and not rules.SAYS_REMOTE.search(f"{loc} {j['title']} {meta} {config.plain_text(j.get('content') or '')}"):
             continue
         f = get(f"https://boards-api.greenhouse.io/v1/boards/{s}/jobs/{j['id']}?pay_transparency=true")
         if not isinstance(f, dict):
@@ -171,7 +188,7 @@ def hn(story):
     out = []
     for c in d.get("children", []) if isinstance(d, dict) else []:
         t = config.plain_text(c.get("text"))
-        if re.search(r"remote", t[:600], re.I) and re.search(r"growth|marketing|go.to.market|\bgtm\b|revops|customer success", t, re.I):
+        if re.search(r"remote", t[:600], re.I) and rules.MY_WORK.search(t):
             out.append(row("hn", c.get("author") or "", t[:60], t[:120], "", f"https://news.ycombinator.com/item?id={c['id']}", c.get("created_at"), t))
     return out
 
@@ -181,7 +198,7 @@ def main(kind):
         hits = get("https://hn.algolia.com/api/v1/search_by_date?tags=story,author_whoishiring&hitsPerPage=9")["hits"]
         items = [h["objectID"] for h in hits if "Who is hiring" in h["title"]][:2]
     else:
-        items = config.TITLES + ["marketing", "growth", "head of", "customer success", "partnerships", "community"] if kind == "workable" else slugs(kind)
+        items = rules.PHRASES + ["marketing", "product manager", "customer success", "operations"] if kind == "workable" else slugs(kind)
     t0, rows, live, failed = time.time(), {}, 0, []
     out, donep = os.path.join(RAW, f"boards-{kind}.jsonl"), os.path.join(RAW, f"done-{kind}-{time.strftime('%Y-%m-%d')}.txt")
     done = set(open(donep, encoding="utf-8").read().split("\n")) if os.path.exists(donep) else set()

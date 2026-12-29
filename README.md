@@ -25,7 +25,7 @@ The key is only used for the careers-page search. Everything else works without 
 
 **3. Edit `scripts/config.py`**
 
-This is the only file you need to change. It has three sections.
+This sets up the weekly queue (step 4). The wide search (step 5) uses `scripts/rules.py`. It has three sections.
 
 *Your job titles*
 
@@ -86,13 +86,26 @@ On Windows, use `py` instead of `python`. Your jobs land in `apply-queue.csv`, n
 python scripts/funnel_stats.py
 ```
 
-**5. Search every company at once (optional, free)**
+**5. The wide search (free, no key)**
 
 ```
+python scripts/full_sweep.py full
 python scripts/full_sweep.py
 ```
 
-This reads the careers boards of about 16,000 companies directly, any posting date, plus fund portfolio boards, Y Combinator, Workable and Hacker News hiring threads. It uses no search credits and takes about 25 minutes. New roles land in `new-roles-<date>.csv`, sorted into *open* (names your region or worldwide), *check* (mixed signals) and *unstated* (no place given). Before applying, run `python scripts/check_form.py "company~title"`: it shows the ad's location lines and any work-permit question on its Greenhouse form, which often gives away a country limit the ad leaves out.
+Run it with `full` once to read every open job, whatever its age. After that, run it daily: it reads the last 48 hours on freehire.me (or since the last run, if you missed a day) plus the job sites, and on Mondays the job pages of about 50,000 employers. It reads:
+
+- [freehire.me](https://freehire.me), which copies ads from 424 places
+- Y Combinator, Work at a Startup, Wellfound, Hacker News hiring threads and 22 venture funds' job boards
+- remote and marketing job boards
+- contractor sites: Braintrust, Guru, Freelancer, PeoplePerHour
+- employers' own pages on Greenhouse, Lever, Ashby, Workable, BambooHR, Join, Recruitee, Teamtailor, Breezy, Personio, Pinpoint and SmartRecruiters
+
+The wide search has its own rules, in `scripts/rules.py`. **It never drops a job for its place, pay, level or age.** A script turns away only titles that are plainly another profession (nurse, driver, backend developer) or a beginner post, and saves each one in `raw/rejected-*.json` so you can check them. On employers' own pages it also skips jobs the employer marks as office or hybrid. Everything else goes to `new-roles-<date>.csv` for you to read. The *open*, *check*, *unstated*, *elsewhere* and *office* groups are notes about the ad, not decisions.
+
+`rules.check_row()` tests a row before it goes on a tracking sheet: eligibility is Yes or Unclear, age is a number or NA, pay names its period, working hours are never a red flag, and anything uncertain goes under Notes.
+
+Before applying, run `python scripts/check_form.py "company~title"`: it shows the ad's location lines and any work-permit question on its Greenhouse form, which often gives away a country limit the ad leaves out.
 
 `raw/ats-checked.csv` lists every careers-page result with the reason it was kept or dropped. Run it once, or schedule `weekly_refresh.py` to run every week. Outputs stay on your computer and are not committed.
 
@@ -107,7 +120,11 @@ This reads the careers boards of about 16,000 companies directly, any posting da
 | `scripts/companies_from_jobs.py` | Merges every source, removes duplicates and titles outside your roles, and writes the apply queue ordered by date found. |
 | `scripts/recheck_all.py` | Rechecks every job ever found against the current filters and each job's live page, dropping jobs no longer listed. Writes `all-jobs-kept.csv` and `all-jobs-checked.csv` (every job with its reason). |
 | `scripts/weekly_refresh.py` | Runs everything and writes `new-jobs-<date>.csv` with only the jobs that pass every filter and weren't seen in earlier runs. |
+| `scripts/rules.py` | The wide search's rules: what is searched for, the one kind of title a script may turn away, and the checks on a sheet row. |
 | `scripts/full_sweep.py` | Runs the wide free search (step 5) and writes `new-roles-<date>.csv`. |
+| `scripts/pull_freehire.py` | Reads freehire.me: every open ad, or the last 48 hours. |
+| `scripts/pull_more_sites.py` | Reads more job boards and contractor sites. |
+| `scripts/pull_more_ats.py` | Reads employers' pages on eight more hiring systems. |
 | `scripts/pull_company_boards.py` | Reads every company in `data/` on Greenhouse, Lever and Ashby, plus Workable and Hacker News. Paced, and picks up where it stopped. |
 | `scripts/pull_fund_boards.py`, `scripts/pull_yc.py` | Venture fund portfolio boards in `data/fund-boards.txt`, and Y Combinator jobs. |
 | `scripts/judge.py` | Sorts every role by how open it is to you and keeps the reason. |
@@ -115,6 +132,8 @@ This reads the careers boards of about 16,000 companies directly, any posting da
 | `scripts/funnel_stats.py` | Prints stage-by-stage counts for a run: jobs in, drops by reason, jobs left. |
 
 ## Telling real remote from fake remote
+
+These checks belong to the weekly queue (step 4). The wide search notes the same signs but drops nothing on them.
 
 Every job, from every source, goes through the same checks. Job sites' own location tags are not trusted on their own.
 
@@ -137,4 +156,4 @@ With the default three title groups, a run uses about 15 to 25 searches.
 
 ## Sources
 
-The company list in `data/` comes from [job-board-aggregator](https://github.com/Feashliaa/job-board-aggregator) (MIT). Job data comes from [Himalayas](https://himalayas.app), [We Work Remotely](https://weworkremotely.com), [Real Work From Anywhere](https://www.realworkfromanywhere.com), [Jobicy](https://jobicy.com), [Remote OK](https://remoteok.com), [Working Nomads](https://www.workingnomads.com), [4dayweek.io](https://4dayweek.io), [Remotive](https://remotive.com) and company careers pages. Every job links back to its original posting. Listings are not republished.
+The company lists in `data/` come from [job-board-aggregator](https://github.com/Feashliaa/job-board-aggregator) (MIT), [ats-job-boards](https://github.com/storesignalhq/ats-job-boards) by storesignalhq ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), merged and deduplicated here) and [public-ats-job-feeds](https://github.com/jayraj0975/public-ats-job-feeds) (MIT). Job data comes from [Himalayas](https://himalayas.app), [We Work Remotely](https://weworkremotely.com), [Real Work From Anywhere](https://www.realworkfromanywhere.com), [Jobicy](https://jobicy.com), [Remote OK](https://remoteok.com), [Working Nomads](https://www.workingnomads.com), [4dayweek.io](https://4dayweek.io), [Remotive](https://remotive.com), [freehire.me](https://freehire.me), the other sites named in step 5, and company careers pages. Every job links back to its original posting. Listings are not republished.

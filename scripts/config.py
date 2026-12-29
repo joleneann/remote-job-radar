@@ -29,23 +29,35 @@ TITLE_KEEP = [
     "chief of staff", "general manager", r"founder.?s office", "media buy", "ads manager",
     r"paid (social|search|media)", "performance", "affiliate", r"\bugc\b", r"\bseo\b", "revenue strategy",
     "onboarding manager",
+    # added 29 Dec 2026: titles the shorter list threw out
+    "funnel", "expansion", "creative strateg", r"head of creative", "conversion", r"\bcro\b", "viral", "referral", "virality", "influencer", "creator",
+    "new markets?", "international", "launch", "positioning", "partnerships?", "customer insights?", "distribution (lead|strategy)", "copywriter",
+    "fractional", "communications", "demand", "pricing", r"\bcmo\b", r"\bcgo\b", r"\bcco\b", "chief (growth|marketing|commercial|customer)",
+    # second pass, from reading every rejected title
+    r"\baeo\b", r"\bgeo\b", "ai search", "search engine optimi", "content", r"\babm\b", "account.based", "campaign", "narrative", "evangelist",
+    "storytell", "country manager", "market (lead|manager|insights?)", r"insights? (&|and|manager|lead|director|strateg)", "commercial (director|lead|manager|strateg)",
+    "strategy (manager|lead|director|&|and)", r"(head|director|vp) of (strategy|content|e-?commerce|creative|digital|customer)", "e-?commerce (lead|director|head|manager)",
+    "creative director", r"social (media )?(lead|director|head|strateg|manager)", r"customer (success|experience|retention|engagement)", "digital (lead|director|strateg)",
+    "editorial (lead|director)", "public relations", r"\bpr (manager|lead|director)", "events? (lead|director|marketing)",
 ]
 # ...and is removed if it contains any of these, even when it matched TITLE_KEEP.
 TITLE_DROP = [
     "account executive", r"\bsales\b", r"\bsdr\b", r"\bbdr\b",
     r"engineer(?!ing manager)", "developer", "designer", r"intern\b", "junior", "entry", "trainee",
-    "associate", "data scientist", "analyst", "accountant", "recruiter", "talent acquisition", "legal",
+    r"associate(?! (director|vp|vice))", "data scientist", "analyst", "accountant", "recruiter", "talent acquisition", "legal",
     "counsel", "representative", "student", "assistant", "talent community", "accelerator program",
-    "business development", "account manager", "specialist", "coordinator", r"\bva\b", "virtual assistant",
+    "business development", "account manager", r"(?<!senior )(?<!sr )(?<!sr\. )(?<!lead )specialist", "coordinator", r"content (moderator|author|reviewer)", "interpreter", "trainer", r"\bva\b", "virtual assistant",
 ]
 # Titles that survive TITLE_DROP anyway.
-TITLE_DROP_EXCEPT = [r"(growth|gtm|marketing) engineer"]
+TITLE_DROP_EXCEPT = [r"(growth|gtm|marketing) engineer", r"\b(senior|sr|lead)\b.*(marketing|growth|seo|content|lifecycle|crm).*specialist", r"(growth|marketing|partnerships?|brand).*\b(director|head|vp)\b",
+                      r"\b(head|vp|vice president|director|chief)\b.*(growth|marketing|partnership|brand|content|community|customer)",
+                      r"(freelance|contract|fractional|part.time).*(marketing|growth|seo|content|brand|lifecycle|crm)", r"(marketing|growth|seo|lifecycle|crm).*(freelance|contract|fractional|part.time)"]
 # A product manager title stays only if it also contains one of these.
 PRODUCT_TITLE_OK = ["growth", "activation", "retention", "monetization", "monetisation", "lifecycle",
                     "onboarding", "conversion", "funnel", "experiment"]
 
 # Drop jobs whose published pay tops out below this (annual USD). Jobs with no published pay are kept.
-# Jolene's floor for the scanner is $80k (set 2026-09-15). Set to 0 to keep everything.
+# Used by the older weekly queue only. The wide search (full_sweep.py) never drops a job on pay: see rules.py.
 PAY_FLOOR_USD = 80000
 
 # Extra titles for Himalayas only (free, so no need to ration searches).
@@ -79,9 +91,8 @@ HOURS_FLAG = ["est", "pst", "pacific time", "eastern time", r"us time ?zones?", 
 # 3. JOB SITE SECTIONS
 # =====================================================================================
 
-WWR_CATEGORIES = ["remote-sales-and-marketing-jobs", "remote-management-and-finance-jobs", "remote-product-jobs",
-                  "remote-customer-support-jobs", "all-other-remote-jobs"]       # We Work Remotely RSS sections
-RWFA_CATEGORIES = ["remote-sales-and-marketing-jobs"]      # Real Work From Anywhere RSS sections
+WWR_CATEGORIES = ["remote-sales-and-marketing-jobs", "remote-product-jobs", "remote-customer-support-jobs", "remote-management-and-finance-jobs"]       # We Work Remotely RSS sections
+RWFA_CATEGORIES = ["remote-sales-and-marketing-jobs", "remote-product-jobs", "remote-customer-support-jobs", "remote-management-and-finance-jobs"]      # Real Work From Anywhere RSS sections
 JOBICY_INDUSTRIES = ["marketing", "management"]            # jobicy.com/api/v2/remote-jobs?get=industries
 FOURDAYWEEK_CATEGORIES = "marketing,operations"            # 4dayweek.io categories
 REMOTEOK_TAGS = ["marketing", "growth"]                    # must exist: check remoteok.com/api?tag=<word>

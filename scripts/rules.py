@@ -1,0 +1,66 @@
+"""The job search rules, settled 29 December 2026. This file is what the scripts obey; change a rule here and nowhere else.
+
+A script may turn away one thing only: a title that is plainly another profession (OTHER_WORK). Place, pay, level, age
+and working hours never drop an ad. Everything else is read in full before it is kept or left off.
+"""
+import re
+
+DAILY_HOURS = 48                    # a daily run reads ads posted in the last 48 hours, or since the last run if that was longer ago
+LINKEDIN_POSTS = ["GTM Engineer", "Growth Product", "Head of Growth", "Head of Marketing", "Product Marketing"]     # weekly, "hiring" + each
+EMPLOYER_PAGES_DAY = 0              # Monday: employers' own job pages (about 50,000 companies) are a weekly backup, not a daily read
+LINKEDIN_POSTS_EACH, LINKEDIN_MAX_USD = 100, 1.00
+NEVER_USE = ["sumble", "upwork", "flexjobs", "contra.com"]
+
+# whole fields read on freehire, plus phrases looked for in every field, because a GTM engineer may be filed under engineering
+FIELDS = ["marketing", "product", "customer_success", "operations", "business_analysis", "creative"]
+PHRASES = ["gtm", "go-to-market", "growth", "growth engineer", "lifecycle", "retention", "referral", "funnel", "expansion", "activation", "onboarding",
+           "revenue operations", "revops", "product marketing", "partnerships", "community", "creator", "consumer insights", "user research",
+           "pricing", "chief of staff", "founder's office", "general manager", "head of", "fractional", "founding", "health coach", "nutrition"]
+
+# plainly another profession. A title that also names one of the kinds of work in MY_WORK is always kept.
+OTHER_WORK = re.compile(
+    r"\b(nurse|nursing|physician|surgeon|dentist|dental|pharmacist|therapist|psychiatrist|psychologist|radiolog\w+|caregiver|veterinarian|paramedic|phlebotom\w+|"
+    r"driver|courier|warehouse|forklift|mechanic|electrician|plumber|welder|carpenter|machinist|technician|janitor|cleaner|housekeep\w+|security guard|cook|chef|"
+    r"barista|waiter|bartender|cashier|teacher|tutor|professor|lecturer|accountant|accounting|bookkeep\w+|auditor|payroll|actuar\w+|underwriter|tax|"
+    r"attorney|lawyer|paralegal|counsel|(back.?end|front.?end|full.?stack|software|devops|cloud|network|security|data|machine learning|ml|ai|qa|test|firmware|embedded|"
+    r"hardware|mechanical|electrical|civil|structural|chemical|site reliability|platform|systems?|ios|android|mobile|java|python|php|\.net|react|node|salesforce) "
+    r"(engineer|developer|architect|programmer|administrator)|programmer|database administrator|data scientist|scientist|translator|interpreter|call center|"
+    r"intern|internship|werkstudent|working student|apprentice|trainee|claims adjuster|medical coder|loan officer|insurance agent)s?\b", re.I)
+MY_WORK = re.compile(r"\bgtm\b|go.to.market|growth|market(ing|er)|lifecycle|retention|referral|funnel|expansion|activation|revops|revenue op|partnership|community|creator|"
+                     r"consumer insight|user research|fractional|head of|chief|founding|product (manager|lead|owner)|customer success|nutrition|health coach", re.I)
+BEGINNER = re.compile(r"\b(intern|internship|werkstudent|working student|apprentice|trainee)s?\b", re.I)
+
+
+SAYS_REMOTE = re.compile(r"\bremote|work from home|\bwfh\b|work(ing)? from anywhere|distributed team|location.independent", re.I)
+
+
+def plainly_other_work(title):
+    """True only for another profession or a beginner post. When unsure it answers False, so the ad is read."""
+    if BEGINNER.search(title or ""):
+        return True
+    return bool(OTHER_WORK.search(title or "")) and not MY_WORK.search(title or "")
+
+
+COLUMNS = ["Found", "Age", "India Eligible", "Job Link", "Company", "Role", "Employment Type", "Pay", "Red Flags", "Green Flags", "Notes"]
+HOURS = re.compile(r"time ?zone|\b(US|UK|EU|European|American|Pacific|Eastern|evening|night|working) (time|hours|shift)|overlap|\bP[SD]?T\b|\bE[SD]T\b|\bCET\b|\d ?(am|pm)\b", re.I)
+UNSURE = re.compile(r"no country|not found|may be|unclear|could not|unchecked|not clear|no word on", re.I)
+
+
+def check_row(row):
+    """Every reason a row may not go on Sheet2 as written. An empty list means it is fine."""
+    bad = []
+    if len(row) != len(COLUMNS):
+        return [f"needs {len(COLUMNS)} cells, has {len(row)}"]
+    r = dict(zip(COLUMNS, map(str, row)))
+    bad += [f"{c} is empty" for c in COLUMNS if not r[c].strip()]
+    if not re.fullmatch(r"\d{1,2}(st|nd|rd|th) [A-Z][a-z]{2}", r["Found"]): bad.append("Found must look like 29th Dec")
+    d = r["Age"]                 # a number that counts itself up, or NA. No words.
+    if not (d == "NA" or re.fullmatch(r"=TODAY\(\)-DATE\(\d{4},\d{1,2},\d{1,2}\)", d)): bad.append("Age must be =TODAY()-DATE(y,m,d) or NA")
+    if r["India Eligible"] not in ("Yes", "Unclear"): bad.append("India Eligible must be Yes or Unclear")
+    if not r["Job Link"].startswith("http") or any(x in r["Job Link"].lower() for x in NEVER_USE): bad.append("bad Job Link")
+    if re.search(r"\d", r["Pay"]) and not re.search(r"per (hour|day|week|month|year|project)|\bLPA\b", r["Pay"]): bad.append("Pay must say per hour, week, month or year")
+    if HOURS.search(r["Red Flags"]): bad.append("working hours are never a red flag")
+    if UNSURE.search(r["Red Flags"]): bad.append("doubts go under Notes, not Red Flags")
+    if r["India Eligible"] == "Unclear" and r["Notes"] == "None": bad.append("Unclear needs its reason under Notes")
+    if any("—" in str(c) for c in row): bad.append("em dash")
+    return bad

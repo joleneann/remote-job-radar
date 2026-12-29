@@ -3,11 +3,11 @@ Boards are listed in data/fund-boards.txt. Writes raw/boards-funds.jsonl (no job
 and adds any new Greenhouse, Lever or Ashby company to data/extra-boards.txt."""
 import json, os, re, urllib.request
 from concurrent.futures import ThreadPoolExecutor
+import rules
 from pull_company_boards import BASE, RAW, wanted, row
 
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", "Content-Type": "application/json", "Accept": "application/json"}
-QUERIES = ["growth", "marketing", "go to market", "GTM", "revenue operations", "lifecycle", "demand generation",
-           "head of", "customer success", "partnerships", "community", "retention"]
+QUERIES = rules.PHRASES + ["marketing", "product manager", "customer success"]
 
 
 def call(url, body=None):

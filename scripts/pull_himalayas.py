@@ -15,9 +15,9 @@ OUT = os.path.join(BASE, "raw", "himalayas-jobs.csv")
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 
 import config
-QUERIES = config.TITLES + config.HIMALAYAS_EXTRA  # edit titles in scripts/config.py
+import rules
+QUERIES = rules.PHRASES + ["marketing", "product manager", "customer success", "operations"]
 MAX_PAGES = 10  # search is fuzzy: later pages drift away from the title
-SENIORITY = config.SENIORITY
 FIELDS = ["query", "title", "companyName", "companySlug", "employmentType", "seniority",
           "minSalary", "maxSalary", "currency", "salaryPeriod", "locationRestrictions",
           "parentCategories", "pubDate", "expiryDate", "applicationLink", "guid", "description"]
@@ -42,7 +42,7 @@ rows, seen = [], set()
 for q in QUERIES:
     page = 1
     while True:
-        data = get({"q": q, "country": config.HOME_COUNTRY_CODE, "seniority": SENIORITY, "page": page})
+        data = get({"q": q, "country": config.HOME_COUNTRY_CODE, "page": page})
         jobs = data.get("jobs", [])
         for j in jobs:
             key = j.get("applicationLink") or j.get("guid")

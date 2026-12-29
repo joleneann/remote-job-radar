@@ -3,11 +3,14 @@ portfolios and Y Combinator. No search credits used. Takes about 25 minutes, mos
 Writes raw/judged.jsonl (every role with its group) and new-roles-<date>.csv (roles worth reading that
 no earlier sweep showed you).
 
-Run: python scripts/full_sweep.py
+Run: python scripts/full_sweep.py full     every open job, every source (do this once)
+     python scripts/full_sweep.py          daily: last 48 hours on freehire, plus the job sites; employers' own pages on Mondays
 Then read each ad before trusting its group: python scripts/check_form.py "company~title"
 """
 import csv, json, os, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
+
+import rules
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW = os.path.join(BASE, "raw")
@@ -26,8 +29,15 @@ def run(*cmd):
 
 # fund boards first: they add new companies to the list the board scans read
 failed = run("pull_fund_boards.py")
-jobs = [("pull_himalayas.py",), ("pull_boards.py",), ("pull_yc.py",)] + \
-       [("pull_company_boards.py", k) for k in ("greenhouse", "lever", "ashby", "workable", "hn")]
+full = "full" in sys.argv
+# employers' own pages are read once a week; the other sources every day
+pages = full or time.localtime().tm_wday == rules.EMPLOYER_PAGES_DAY
+jobs = [("pull_freehire.py", "full" if full else "daily"), ("pull_himalayas.py",), ("pull_boards.py",), ("pull_yc.py",), ("pull_company_boards.py", "workable"),
+        ("pull_company_boards.py", "hn")] + \
+       ([("pull_company_boards.py", k) for k in ("greenhouse", "lever", "ashby")] if pages else []) + \
+       ([("pull_more_ats.py", k) for k in ("bamboohr", "join", "recruitee", "teamtailor", "breezy", "personio", "pinpoint", "smartrecruiters")] if pages else []) + \
+       [("pull_more_sites.py", k) for k in ("dynamite", "wellfound", "dailyremote", "cryptojobslist", "peopleperhour", "braintrust", "guru",
+                                            "freelancer", "exitfive", "workatastartup", "builtin", "wwrcontract", "feeds")]
 with ThreadPoolExecutor(len(jobs)) as ex:          # each reads a different website
     failed += sum(ex.map(lambda j: run(*j), jobs))
 failed += run("fill_text.py", "funds", "yc")
@@ -36,14 +46,14 @@ if run("judge.py"):
 
 seen = set(open(SEEN, encoding="utf-8").read().split("\n")) if os.path.exists(SEEN) else set()
 rows = [r for r in map(json.loads, open(os.path.join(RAW, "judged.jsonl"), encoding="utf-8"))
-        if r["group"] in ("open", "check", "unstated") and r["url"] not in seen]
+        if r["url"] not in seen]          # every group: a script's guess about place never hides an ad
 out = os.path.join(BASE, f"new-roles-{time.strftime('%Y-%m-%d')}.csv")
 if rows:
-    keys = ["group", "company", "title", "location", "pay", "posted", "source", "url"]
+    keys = ["contract", "group", "company", "title", "location", "pay", "posted", "source", "url"]
     with open(out, "a" if os.path.exists(out) else "w", newline="", encoding="utf-8-sig") as f:
         w = csv.DictWriter(f, keys, extrasaction="ignore")
         if f.tell() == 0:
             w.writeheader()
-        w.writerows(sorted(rows, key=lambda r: (r["group"] != "open", r["company"].lower())))
+        w.writerows(sorted(rows, key=lambda r: (not r.get("contract"), r["group"] != "open", r["company"].lower())))
     open(SEEN, "a", encoding="utf-8").write("".join(r["url"] + "\n" for r in rows))
 print(f"{len(rows)} new roles to read" + (f" -> {out}" if rows else "") + (f"; {failed} step(s) failed" if failed else ""))
