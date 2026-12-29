@@ -1,7 +1,7 @@
 """The job search rules, settled 29 December 2026. This file is what the scripts obey; change a rule here and nowhere else.
 
-A script may turn away two things only: a title that is plainly another profession (OTHER_WORK), and a full-time job whose
-stated pay is below the floor (FLOOR_INR). Place, level, age and working hours never drop an ad, and an ad that states no pay
+A script may turn away two things only: a title that is plainly another profession (OTHER_WORK), and a job whose
+stated pay is below the floor (FLOOR_INR) at full-time hours. Place, level, age and working hours never drop an ad, and an ad that states no pay
 is kept. Everything else is read in full before it is kept or left off.
 """
 import re
@@ -68,8 +68,8 @@ def open_place(location):
 
 
 
-# Hard rule, 29 December 2026: a full-time job that states pay below 20 lakh rupees a year, or the same in another currency, is out.
-# A range is judged by its top figure. Part-time, contract, freelance and fractional work, and ads that state no pay, are kept.
+# Hard rule, 29 December 2026: any job, full-time, part-time, contract or fractional, that states pay below 20 lakh rupees a year at
+# full-time hours, or the same in another currency, is out. A range is judged by its top figure. Ads that state no pay are kept.
 FLOOR_INR = 2_000_000
 IN_RUPEES = {"INR": 1, "USD": 93.5, "EUR": 99.7, "GBP": 119.3}       # rates of 29 December 2026
 NOT_FULL_TIME = re.compile(r"part.?time|contract|freelance|fractional|project|hours (a|per) week|hourly", re.I)
@@ -92,12 +92,23 @@ def rupees_a_year(pay):
     return top * times * IN_RUPEES[money]
 
 
+def full_time_share(employment_type):
+    """The part of a 40-hour week the job takes. Part-time with no hours given counts as 20 hours; the low end of a range is used."""
+    kind = employment_type or ""
+    hours = re.search(r"(\d+)(?:\s*(?:to|-|–)\s*\d+)?\s*hours (?:a|per) (week|month)", kind, re.I)
+    if hours:
+        return min(1, int(hours[1]) / (40 if hours[2].lower() == "week" else 173))
+    return 0.5 if re.search(r"part.?time|fractional", kind, re.I) and not re.search(r"full.?time", kind, re.I) else 1
+
+
 def below_floor(pay, employment_type=""):
-    """True only for a job that is not part-time or contract work and states pay under the floor."""
-    if NOT_FULL_TIME.search(employment_type or ""):
-        return False
+    """True when the stated pay, at full-time hours, is under the floor. Hourly and yearly figures are already full-time rates."""
     amount = rupees_a_year(pay)
-    return amount is not None and amount < FLOOR_INR
+    if amount is None:
+        return False
+    if not re.search(r"(per|an|a|/) ?(hour|hr|year|yr|annum)\b|\bLPA\b|yearly|annual", pay, re.I):
+        amount /= full_time_share(employment_type)
+    return amount < FLOOR_INR
 
 
 COLUMNS = ["Found", "Age", "India Eligible", "Job Link", "Company", "Role", "Employment Type", "Pay", "Red Flags", "Green Flags", "Notes"]
@@ -134,7 +145,7 @@ def check_row(row):
     if r["India Eligible"] not in ("Yes", "Unclear"): bad.append("India Eligible must be Yes or Unclear")
     if not r["Job Link"].startswith("http") or any(x in r["Job Link"].lower() for x in NEVER_USE): bad.append("bad Job Link")
     if re.search(r"\d", r["Pay"]) and not re.search(r"\b(per|an?) (hour|day|week|month|year|project)|\bLPA\b", r["Pay"]): bad.append("Pay must say per hour, week, month or year")
-    if below_floor(r["Pay"], r["Employment Type"]): bad.append("full-time pay is below 20 lakh a year")
+    if below_floor(r["Pay"], r["Employment Type"]): bad.append("pay is below 20 lakh a year at full-time hours")
     if bare_years(r["Red Flags"]): bad.append(f"say years of what: {bare_years(r['Red Flags'])}")
     if NO_EMPLOYER.search(r["Company"]): bad.append("the ad does not name the employer, so Company must be NA")
     if HOURS.search(r["Red Flags"]): bad.append("working hours are never a red flag")

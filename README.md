@@ -1,6 +1,6 @@
 Finds every open remote job that could suit you, from job boards, contractor sites and employers' own pages, and leaves the choosing to you. It ships set up for growth, go-to-market, marketing and product work from India; change that in two files.
 
-**It never drops a job for its place, level or age.** Filters on those threw away good jobs, so they were removed. A script turns away only titles that are plainly another profession (nurse, driver, backend developer), beginner posts, and full-time jobs that state pay below your floor (`FLOOR_INR` in `scripts/rules.py`). Ads that state no pay are kept, and so is part-time and contract work. Everything turned away is saved so you can check it.
+**It never drops a job for its place, level or age.** Filters on those threw away good jobs, so they were removed. A script turns away only titles that are plainly another profession (nurse, driver, backend developer), beginner posts, and jobs that state pay below your floor at full-time hours (`FLOOR_INR` in `scripts/rules.py`). Ads that state no pay are kept. Everything turned away is saved so you can check it.
 
 ## Setup
 
