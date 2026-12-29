@@ -47,6 +47,13 @@ if run("judge.py"):
 seen = set(open(SEEN, encoding="utf-8").read().split("\n")) if os.path.exists(SEEN) else set()
 rows = [r for r in map(json.loads, open(os.path.join(RAW, "judged.jsonl"), encoding="utf-8"))
         if full or r["url"] not in seen]          # every group: a script's guess about place never hides an ad
+# full-time jobs that state pay under the floor are out; an ad that mentions contract or part-time work is kept to be read
+low = [r for r in rows if not r.get("contract") and not rules.NOT_FULL_TIME.search(f"{r['title']} {r.get('text') or ''}") and rules.below_floor(r.get("pay"))]
+if low:
+    json.dump([[r["company"], r["title"], r["pay"], r["url"]] for r in low], open(os.path.join(RAW, "below-pay-floor.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=0)
+    gone = {r["url"] for r in low}
+    rows = [r for r in rows if r["url"] not in gone]
+print(f"{len(low)} full-time jobs below the pay floor left out (raw/below-pay-floor.json)")
 out = os.path.join(BASE, f"new-roles-{time.strftime('%Y-%m-%d')}.csv")
 if rows:
     keys = ["contract", "group", "company", "team", "title", "location", "pay", "posted", "source", "url"]

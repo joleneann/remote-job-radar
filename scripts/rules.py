@@ -1,7 +1,8 @@
 """The job search rules, settled 29 December 2026. This file is what the scripts obey; change a rule here and nowhere else.
 
-A script may turn away one thing only: a title that is plainly another profession (OTHER_WORK). Place, pay, level, age
-and working hours never drop an ad. Everything else is read in full before it is kept or left off.
+A script may turn away two things only: a title that is plainly another profession (OTHER_WORK), and a full-time job whose
+stated pay is below the floor (FLOOR_INR). Place, level, age and working hours never drop an ad, and an ad that states no pay
+is kept. Everything else is read in full before it is kept or left off.
 """
 import re
 
@@ -67,6 +68,38 @@ def open_place(location):
 
 
 
+# Hard rule, 29 December 2026: a full-time job that states pay below 20 lakh rupees a year, or the same in another currency, is out.
+# A range is judged by its top figure. Part-time, contract, freelance and fractional work, and ads that state no pay, are kept.
+FLOOR_INR = 2_000_000
+IN_RUPEES = {"INR": 1, "USD": 93.5, "EUR": 99.7, "GBP": 119.3}       # rates of 29 December 2026
+NOT_FULL_TIME = re.compile(r"part.?time|contract|freelance|fractional|project|hours (a|per) week|hourly", re.I)
+CURRENCY = [("INR", r"₹|\bINR\b|\bRs\b|lakh|\bLPA\b"), ("GBP", r"£|\bGBP\b"), ("EUR", r"€|\bEUR\b"), ("USD", r"(?<![A-Z])\$|\bUSD\b|US\$")]
+A_YEAR = [(2080, r"(per|an|a|/) ?(hour|hr)\b"), (52, r"(per|a|/) ?week"), (12, r"(per|a|/) ?(month|mo)\b|monthly"), (1, r"(per|a|/) ?(year|yr|annum)\b|annual|yearly|\bLPA\b|lakh")]
+
+
+def rupees_a_year(pay):
+    """The top of the stated pay in rupees a year, or None when the figure, currency or period is not stated."""
+    pay = pay or ""
+    money = next((c for c, p in CURRENCY if re.search(p, pay, re.I)), None)
+    times = next((n for n, p in A_YEAR if re.search(p, pay, re.I)), None)
+    figures = re.match(r"\D*(\d[\d,]*(?:\.\d+)?)\s*(k\b)?(?:[^\d+]{0,12}?(?:to|-|–|—)[^\d+]{0,6}(\d[\d,]*(?:\.\d+)?)\s*(k\b)?)?", pay, re.I)
+    if not (money and times and figures):
+        return None
+    low, low_k, high, high_k = figures.groups()
+    top = max(float(n.replace(",", "")) * (1000 if k else 1) for n, k in ((low, low_k or (high and high_k)), (high, high_k)) if n)
+    if re.search(r"lakh|\bLPA\b", pay, re.I) and top < 1000:
+        top *= 100_000
+    return top * times * IN_RUPEES[money]
+
+
+def below_floor(pay, employment_type=""):
+    """True only for a job that is not part-time or contract work and states pay under the floor."""
+    if NOT_FULL_TIME.search(employment_type or ""):
+        return False
+    amount = rupees_a_year(pay)
+    return amount is not None and amount < FLOOR_INR
+
+
 COLUMNS = ["Found", "Age", "India Eligible", "Job Link", "Company", "Role", "Employment Type", "Pay", "Red Flags", "Green Flags", "Notes"]
 HOURS = re.compile(r"time ?zone|\b(US|UK|EU|European|American|Pacific|Eastern|evening|night|working) (time|hours|shift)|overlap|\bP[SD]?T\b|\bE[SD]T\b|\bCET\b|\d ?(am|pm)\b", re.I)
 UNSURE = re.compile(r"no country|not found|may be|unclear|could not|unchecked|not clear|no word on", re.I)
@@ -84,7 +117,8 @@ def check_row(row):
     if not (d == "NA" or re.fullmatch(r"=TODAY\(\)-DATE\(\d{4},\d{1,2},\d{1,2}\)", d)): bad.append("Age must be =TODAY()-DATE(y,m,d) or NA")
     if r["India Eligible"] not in ("Yes", "Unclear"): bad.append("India Eligible must be Yes or Unclear")
     if not r["Job Link"].startswith("http") or any(x in r["Job Link"].lower() for x in NEVER_USE): bad.append("bad Job Link")
-    if re.search(r"\d", r["Pay"]) and not re.search(r"per (hour|day|week|month|year|project)|\bLPA\b", r["Pay"]): bad.append("Pay must say per hour, week, month or year")
+    if re.search(r"\d", r["Pay"]) and not re.search(r"\b(per|an?) (hour|day|week|month|year|project)|\bLPA\b", r["Pay"]): bad.append("Pay must say per hour, week, month or year")
+    if below_floor(r["Pay"], r["Employment Type"]): bad.append("full-time pay is below 20 lakh a year")
     if HOURS.search(r["Red Flags"]): bad.append("working hours are never a red flag")
     if UNSURE.search(r["Red Flags"]): bad.append("doubts go under Notes, not Red Flags")
     if r["India Eligible"] == "Unclear" and r["Notes"] == "None": bad.append("Unclear needs its reason under Notes")
