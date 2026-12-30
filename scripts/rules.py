@@ -57,9 +57,16 @@ def turn(department, title=""):
                 return n
     return len(FIRST)
 
+# Every way an ad's location label can say India: the country, the states and the smaller cities too. "Jaipur" alone is India.
+INDIA_PLACES = (r"\bindia\b|bengaluru|bangalore|mumbai|\bdelhi\b|\bpune\b|hyderabad|gurugram|gurgaon|noida|chennai|kolkata|ahmedabad|jaipur|\bthane\b|lucknow|indore|bhopal|"
+                r"nagpur|nashik|\bsurat\b|vadodara|rajkot|gandhinagar|kochi\b|cochin|kozhikode|thiruvananthapuram|trivandrum|coimbatore|madurai|mysore|mysuru|mangalore|visakhapatnam|"
+                r"vijayawada|bhubaneswar|\bpatna\b|ranchi|raipur|guwahati|chandigarh|mohali|panchkula|ludhiana|amritsar|faridabad|ghaziabad|kanpur|varanasi|dehradun|udaipur|jodhpur|"
+                r"secunderabad|puducherry|\bgoa\b|maharashtra|karnataka|tamil nadu|telangana|andhra pradesh|kerala\b|gujarat|rajasthan|haryana|uttar pradesh|madhya pradesh|west bengal|"
+                r"odisha|\bbihar\b|jharkhand|chhattisgarh|uttarakhand|himachal|\bassam\b")
+
 # The Location label on the ad ("Remote (Global)", "Worldwide", "Anywhere", "India (Remote)", "Remote - APAC").
 # Every job system has a location field; ads with one of these labels are read first. Never used to drop a job.
-OPEN_PLACE = re.compile(r"\bglobal|world ?-?wide|anywhere|everywhere|any location|international|\bindia\b|country IN\b|\bapac\b|\basia\b|bengaluru|bangalore|mumbai|\bdelhi\b|\bpune\b|hyderabad|gurugram|gurgaon|noida|chennai", re.I)
+OPEN_PLACE = re.compile(r"\bglobal|world ?-?wide|anywhere|everywhere|any location|international|country IN\b|\bapac\b|\basia\b|" + INDIA_PLACES, re.I)
 ONE_COUNTRY = re.compile(r"anywhere,? (?:in )?(?:the )?(?:us\b|usa|u\.s|united|canada|qu[eé]bec|france|belgium|europe|emea|latam|latin|uk\b|nigeria|south in)|anywhere - (?:us|remote us)|anywhere \((?:us|usa|open)", re.I)
 
 
@@ -132,9 +139,11 @@ def below_floor(pay, employment_type=""):
 # add it here if it is Indian, and use the Global tab when it cannot be found.
 TABS = {"global": "Global Companies", "indian": "Indian Companies"}
 INDIAN_COMPANIES = set("""
+Anecdotes; Athena Infonomics; brandzax; Delnie; Emeritus; GTMX Ventures; Knowlarity; KOLPlanet; Newgenmax; NGSAA; ps & co; Pulse Solutions; PushOwl; shrads;
+The Apprentice Project; what if design; Wishup;
 CA Monk; CallHippo; Darkrange; R3 Consultant; Shivaro New York;
 Adalat AI; Affclix; Agnost AI; Akomi; Aziro Technologies; Blazly; Bureau; Cenara; Climate Collective Foundation; CloudKeeper; Crea8; Deft; DNA Growth;
-Eloelo; Emitrr; FovndX; FyerX Global; Gravity; Hirezy.ai; IndieFolio Network; INSIDEA; iProfit; ITC; KOLPlanet; Lab0; Loop Subscriptions; Magi;
+Eloelo; Emitrr; FovndX; FyerX Global; Gravity; Hirezy.ai; IndieFolio Network; INSIDEA; iProfit; ITC; Lab0; Loop Subscriptions; Magi;
 Magure; misspoppins; Monk Commerce; NestifyTech Solutions; NOCT; Pepagora; Phinite AI; Realfast; Refold AI; SigNoz; SocylBuzz; Solo Network;
 SpotDraft; Sprinto; SuperAudit AI; Swades AI; SysTechCare Support; Technoidentity; TechStyle Ventures; The Convergence Foundation; Toddle; Tolication;
 Triveous; Vellko Media; Vihara; Weekday; Whiplr

@@ -3,12 +3,12 @@ Groups: open (names your country/region or worldwide), unstated (remote, no plac
 elsewhere (seems tied to another place), office. These are notes to read by, not decisions: every ad goes to the reading list
 whatever its group, and pay and level are never judged here (scripts/rules.py)."""
 import csv, glob, json, os, re, collections
-import config
+import config, rules
 from pull_company_boards import BASE, RAW, wanted
 
 csv.field_size_limit(10 ** 8)
-OPEN_LOC = re.compile(r"\b(india|apac|asia|asia.pacific|worldwide|world|anywhere|global|globally|international|bangalore|bengaluru|mumbai|delhi|pune|hyderabad|gurgaon|gurugram|noida|chennai)\b", re.I)
-INDIA = re.compile(r"\b(india|bangalore|bengaluru|mumbai|delhi|pune|hyderabad|gurgaon|gurugram|noida|chennai|apac|asia)\b", re.I)
+OPEN_LOC = re.compile(r"\b(apac|asia|asia.pacific|worldwide|world|anywhere|global|globally|international)\b|" + rules.INDIA_PLACES, re.I)
+INDIA = re.compile(r"\b(apac|asia)\b|" + rules.INDIA_PLACES, re.I)
 OPEN_TXT = re.compile(r"anywhere in the world|from anywhere|work(ing)? anywhere|worldwide|any country|any time ?zone|globally distributed|global(ly)? remote|remote.{0,12}global|"
                       r"(team|people|employees|colleagues|we.re|we are)[^.]{0,60}(across|in|from|around) (over |more than |the )?(\d+\+? countries|world|globe)|\bindia\b|\bAPAC\b(?! and EMEA customers)|hire (people )?(from )?(anywhere|globally|worldwide)|location.agnostic", re.I)
 HARD = re.compile(r"\d (or more )?days? (a|per|/|each) ?week (in|at|from) (the|our|an)?|commuting distance|(this|the) (role|position) is (a )?(hybrid|on-?site|in.office)|hybrid (role|position|work schedule)|"
@@ -61,6 +61,7 @@ def judge(j):
     ol = OPEN_LOC.search(re.sub(r"\[[^\]]*\]", "", j["location"]))  # the location field only: "Global" in a title says nothing
     lk = LOCK.search(txt)
     ot = OPEN_TXT.search(txt)
+    if "in" in [c.lower() for c in j.get("countries") or []]: return "open", "the board lists India"     # freehire names the countries even when the label does not
     if ol:
         if lk and not INDIA.search(bare): return "check", f"loc {ol.group(0)} but text: {lk.group(0)}"
         return "open", "location: " + ol.group(0)
