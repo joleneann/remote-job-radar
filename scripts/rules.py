@@ -1,7 +1,7 @@
 """The job search rules, settled 29 December 2026. This file is what the scripts obey; change a rule here and nowhere else.
 
-A script may turn away three things only: a title that is plainly another profession (OTHER_WORK), an ad posted more than
-MAX_AGE_DAYS ago, and a job whose
+A script may turn away three things only: a title that is plainly another profession (OTHER_WORK), an ad that is already
+MAX_AGE_DAYS old or more on the day it would be added, and a job whose
 stated pay is below the floor (FLOOR_INR) at full-time hours. Place, level and working hours never drop an ad, and an ad that states no pay
 is kept. Everything else is read in full before it is kept or left off.
 """
@@ -100,19 +100,32 @@ def rupees_a_year(pay):
     return top * times * IN_RUPEES[money]
 
 
-# Hard rule, 29 December 2026: an ad posted more than 90 days ago is out. An ad with no date is kept.
+# Hard rule, 30 December 2026: an ad must be less than 90 days old on the day it is added to the sheet. An ad with no date is kept.
+# The age is judged that one day only. A job already on the sheet stays when it later passes 90 days, and is never removed for its age.
 MAX_AGE_DAYS = 90
 
 
-def too_old(posted):
-    """True when the posting date (2026-12-29, or a sheet formula with DATE(2026,12,29)) is more than MAX_AGE_DAYS ago."""
+def too_old(posted, added=None):
+    """True when the posting date (2026-12-29, or a sheet formula with DATE(2026,12,29)) was MAX_AGE_DAYS or more before the day the job is added (today by default)."""
     day = re.search(r"(20\d\d)[-,/](\d{1,2})[-,/](\d{1,2})", str(posted or ""))
     if not day:
         return False
     try:
-        return (datetime.date.today() - datetime.date(*map(int, day.groups()))).days > MAX_AGE_DAYS
+        return ((added or datetime.date.today()) - datetime.date(*map(int, day.groups()))).days >= MAX_AGE_DAYS
     except ValueError:
         return False
+
+
+def found_day(found):
+    """The sheet's Found cell ("29th Dec") as a date: the latest such day that is not in the future. None when it cannot be read."""
+    m, today = re.match(r"(\d{1,2})(?:st|nd|rd|th) ([A-Z][a-z]{2})$", found or ""), datetime.date.today()
+    for year in (today.year, today.year - 1) if m else ():
+        try:
+            day = datetime.datetime.strptime(f"{m[1]} {m[2]} {year}", "%d %b %Y").date()
+        except ValueError:
+            continue
+        if day <= today:
+            return day
 
 
 def full_time_share(employment_type):
@@ -191,7 +204,7 @@ def check_row(row):
     if not re.fullmatch(r"\d{1,2}(st|nd|rd|th) [A-Z][a-z]{2}", r["Found"]): bad.append("Found must look like 29th Dec")
     d = r["Age"]                 # a number that counts itself up, or NA. No words.
     if not (d == "NA" or re.fullmatch(r"=TODAY\(\)-DATE\(\d{4},\d{1,2},\d{1,2}\)", d)): bad.append("Age must be =TODAY()-DATE(y,m,d) or NA")
-    if too_old(d): bad.append(f"posted more than {MAX_AGE_DAYS} days ago")
+    if too_old(d, found_day(r["Found"])): bad.append(f"was {MAX_AGE_DAYS} days old or more on the day it was found")
     if r["India Eligible"] not in ("Yes", "Unclear"): bad.append("India Eligible must be Yes or Unclear")
     if not r["Job Link"].startswith("http") or any(x in r["Job Link"].lower() for x in NEVER_USE): bad.append("bad Job Link")
     if re.search(r"\d", r["Pay"]) and not re.search(r"\b(per|an?) (hour|day|week|month|year|project)|\bLPA\b", r["Pay"]): bad.append("Pay must say per hour, week, month or year")
